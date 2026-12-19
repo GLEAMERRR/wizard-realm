@@ -14,6 +14,9 @@ const MAX_PLAYERS = 60;
 const SLIME_COUNT = 12;
 const TOWN = { x1: 52, y1: 52, x2: 68, y2: 68 }; // includes the walls
 const SPAWN = { x: 60, y: 60 };
+const BOSS_HOME = { x: 104.5, y: 62.5 };
+const BOSS_HP = 800;
+const BOSS_RESPAWN = 90; // seconds
 
 // tile codes
 const GRASS = 0, TREE = 1, WATER = 2, COBBLE = 3, WALL = 4, SAND = 5, FLOWER = 6, ROCK = 7, ROAD = 8, TALL = 9;
@@ -40,16 +43,16 @@ const SPELLS = {
 };
 
 const SHOP = {
-  mira: { name: 'Alchemist Mira', color: '#ff9ad5', x: 56, y: 57, items: [
+  mira: { name: 'Alchemist Mira', sign: 'ALCHEMY', kind: 'alchemy', color: '#ff9ad5', x: 56, y: 57, items: [
     { id: 'potion_hp', name: 'Health Potion', desc: 'Restore 50 HP', price: 25, repeat: true },
     { id: 'potion_mp', name: 'Mana Potion',   desc: 'Restore 50 MP', price: 20, repeat: true },
   ] },
-  gorn: { name: 'Smith Gorn', color: '#c9a24a', x: 64, y: 57, items: [
+  gorn: { name: 'Smith Gorn', sign: 'SMITHY', kind: 'smith', color: '#c9a24a', x: 64, y: 57, items: [
     { id: 'tonic', name: 'Vitality Tonic',  desc: '+25 max HP',        price: 100, repeat: true },
     { id: 'focus', name: 'Arcane Focus',    desc: '+25 max MP',        price: 100, repeat: true },
     { id: 'ring',  name: 'Spellpower Ring', desc: '+15% spell damage', price: 250, level: 3 },
   ] },
-  elowen: { name: 'Sage Elowen', color: '#8fd4ff', x: 60, y: 64, items: [
+  elowen: { name: 'Sage Elowen', sign: 'SAGE', kind: 'sage', color: '#8fd4ff', x: 60, y: 64, items: [
     { id: 'mend',   name: 'Mend',        desc: 'Heal 35 HP (skill slot)',        price: 150, level: 2 },
     { id: 'meteor', name: 'Meteor',      desc: 'Huge splash blast (skill slot)', price: 300, level: 4 },
     { id: 'nova',   name: 'Arcane Nova', desc: 'Burst all foes nearby (skill)',  price: 400, level: 5 },
@@ -110,7 +113,6 @@ function buildMap() {
       else if (detail > 0.7) map[y][x] = FLOWER;
     }
   }
-  // dirt roads leaving the town gates
   for (const r of ROADS) {
     for (let s = 1; s <= r.len; s++) {
       const wob = Math.round(Math.sin(s * 0.35) * 1.2);
@@ -122,14 +124,19 @@ function buildMap() {
       }
     }
   }
-  // clear trees and rocks around the town
+  // clear trees around the town and the boss arena
   for (let y = TOWN.y1 - 3; y <= TOWN.y2 + 3; y++) {
     for (let x = TOWN.x1 - 3; x <= TOWN.x2 + 3; x++) {
       if (y < 0 || x < 0 || y >= MAP_H || x >= MAP_W) continue;
       if (map[y][x] === TREE || map[y][x] === ROCK) map[y][x] = GRASS;
     }
   }
-  // town hall: cobblestone floor, stone walls, gates in the middle of each side
+  for (let y = 56; y <= 69; y++) {
+    for (let x = 97; x <= 112; x++) {
+      if (map[y][x] === TREE || map[y][x] === ROCK) map[y][x] = GRASS;
+    }
+  }
+  // town hall
   for (let y = TOWN.y1; y <= TOWN.y2; y++) {
     for (let x = TOWN.x1; x <= TOWN.x2; x++) {
       const border = x === TOWN.x1 || x === TOWN.x2 || y === TOWN.y1 || y === TOWN.y2;
@@ -169,7 +176,8 @@ const players = new Map();
 const slimes = [];
 let projectiles = [];
 let fxList = [];
-let events = [];
+let events = [];   // system messages (kills, joins, boss)
+let chatOut = [];  // player chat lines
 let castList = [];
 let nextId = 1;
 let projId = 1;
@@ -178,6 +186,12 @@ for (let i = 0; i < SLIME_COUNT; i++) {
   const p = randomGrassTile();
   slimes.push({ id: i, x: p.x, y: p.y, hp: 30, mhp: 30, dir: 0, think: 0, nextHit: 0, respawnAt: 0 });
 }
+
+const boss = {
+  alive: false, x: BOSS_HOME.x, y: BOSS_HOME.y, hp: 0, mhp: BOSS_HP, enraged: false,
+  respawnAt: 0, cdSlam: 3, cdVolley: 4, windup: 0, windupKind: null, windupTotal: 1,
+  dmgBy: new Map(),
+};
 
 function createPlayer(id, ws, name, clsKey) {
   const c = CLASSES[clsKey];
@@ -189,7 +203,7 @@ function createPlayer(id, ws, name, clsKey) {
     power: 1, owned: new Set(), loadout: ['blink', null, null],
     cd: { p: 0, k0: 0, k1: 0, k2: 0 },
     slowUntil: 0, rootUntil: 0, dead: false, respawnAt: 0,
-    input: { dx: 0, dy: 0 },
+    input: { dx: 0, dy: 0 }, lastChat: 0,
   };
 }
 
@@ -216,6 +230,113 @@ function gainXp(p, amount) {
     notify(p, `Level up! You are now level ${p.lvl}`);
   }
   if (p.lvl >= MAX_LEVEL) p.xp = 0;
+}
+
+// ---------- BOSS ----------
+function spawnBoss() {
+  boss.alive = true;
+  boss.hp = boss.mhp;
+  boss.x = BOSS_HOME.x;
+  boss.y = BOSS_HOME.y;
+  boss.cdSlam = 3;
+  boss.cdVolley = 4;
+  boss.windup = 0;
+  boss.dmgBy.clear();
+  events.push('The Ember Warden has awakened in the eastern ruins!');
+}
+
+function hitBoss(dmg, attackerId) {
+  if (!boss.alive) return;
+  boss.hp -= dmg;
+  if (attackerId) boss.dmgBy.set(attackerId, (boss.dmgBy.get(attackerId) || 0) + dmg);
+  if (boss.hp <= 0) bossDied();
+}
+
+function bossDied() {
+  boss.alive = false;
+  boss.hp = 0;
+  boss.windup = 0;
+  boss.respawnAt = time() + BOSS_RESPAWN;
+  const total = [...boss.dmgBy.values()].reduce((a, b) => a + b, 0) || 1;
+  const names = [];
+  for (const [id, dmg] of boss.dmgBy) {
+    const p = players.get(id);
+    if (!p) continue;
+    const share = dmg / total;
+    p.gold += Math.floor(100 + 300 * share);
+    gainXp(p, Math.floor(60 + 120 * share));
+    names.push(p.name);
+  }
+  events.push(names.length
+    ? `The Ember Warden has fallen! Slain by ${names.slice(0, 4).join(', ')}`
+    : 'The Ember Warden has fallen!');
+  boss.dmgBy.clear();
+}
+
+function startWindup(kind, secs) {
+  boss.windup = secs;
+  boss.windupKind = kind;
+  boss.windupTotal = secs;
+}
+
+function executeBoss(kind) {
+  if (kind === 'slam') {
+    damageArea(null, boss.x, boss.y, 2.6, 22, { color: '#ff5a1f' });
+  } else {
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2 + 0.2;
+      const c = Math.cos(a), s = Math.sin(a);
+      projectiles.push({
+        id: projId++, sp: 'fireball', owner: null,
+        x: boss.x + c * 1.4, y: boss.y + s * 1.4, vx: c * 4.2, vy: s * 4.2,
+        life: 2.6, dmg: 12, color: '#ffb13b', size: 3, splash: 0, slow: 0, root: 0,
+      });
+    }
+  }
+}
+
+function updateBoss() {
+  const t = time();
+  if (!boss.alive) {
+    if (t >= boss.respawnAt) spawnBoss();
+    return;
+  }
+  const enraged = boss.hp < boss.mhp * 0.4;
+  boss.enraged = enraged;
+  if (boss.windup > 0) {
+    boss.windup -= DT;
+    if (boss.windup <= 0) {
+      boss.windup = 0;
+      executeBoss(boss.windupKind);
+    }
+    return;
+  }
+  let target = null, best = 10;
+  for (const p of players.values()) {
+    if (p.dead || inTown(p.x, p.y)) continue;
+    const d = dist(p.x, p.y, boss.x, boss.y);
+    if (d < best) { best = d; target = p; }
+  }
+  const speed = enraged ? 1.8 : 1.2;
+  let mx, my;
+  if (target) { mx = target.x - boss.x; my = target.y - boss.y; }
+  else { mx = BOSS_HOME.x - boss.x; my = BOSS_HOME.y - boss.y; }
+  const len = Math.hypot(mx, my);
+  if (len > (target ? 2.2 : 0.5)) {
+    const nx = boss.x + (mx / len) * speed * DT;
+    const ny = boss.y + (my / len) * speed * DT;
+    if (canStand(nx, boss.y)) boss.x = nx;
+    if (canStand(boss.x, ny)) boss.y = ny;
+  }
+  boss.cdSlam -= DT;
+  boss.cdVolley -= DT;
+  if (target && best < 3.2 && boss.cdSlam <= 0) {
+    startWindup('slam', enraged ? 0.8 : 1.2);
+    boss.cdSlam = enraged ? 3 : 4.5;
+  } else if (target && boss.cdVolley <= 0) {
+    startWindup('volley', enraged ? 1.0 : 1.4);
+    boss.cdVolley = enraged ? 3 : 5.5;
+  }
 }
 
 // ---------- COMBAT ----------
@@ -262,7 +383,7 @@ function hitSlime(s, dmg, attackerId) {
 }
 
 function damageArea(ownerId, x, y, radius, base, opts = {}) {
-  const owner = players.get(ownerId);
+  const owner = ownerId ? players.get(ownerId) : null;
   const dmg = Math.round(base * (owner ? owner.power : 1));
   for (const t of players.values()) {
     if (t.id === ownerId || t.dead) continue;
@@ -271,6 +392,7 @@ function damageArea(ownerId, x, y, radius, base, opts = {}) {
   for (const s of slimes) {
     if (s.hp > 0 && dist(s.x, s.y, x, y) <= radius) hitSlime(s, dmg, ownerId);
   }
+  if (ownerId && boss.alive && dist(boss.x, boss.y, x, y) <= radius + 1.1) hitBoss(dmg, ownerId);
   fxList.push({ x: round(x), y: round(y), r: radius, color: opts.color || '#ffffff' });
 }
 
@@ -313,7 +435,6 @@ function cast(p, slot, ax, ay) {
   dx /= len;
   dy /= len;
 
-  // tell clients so they can play the casting animation
   castList.push({ id: p.id, sp: spellId, kind: s.kind, x: round(p.x), y: round(p.y), dx: round(dx), dy: round(dy), c: s.color || null });
 
   if (s.kind === 'bolt') {
@@ -339,6 +460,16 @@ function cast(p, slot, ax, ay) {
     p.x = nx;
     p.y = ny;
   }
+}
+
+// ---------- CHAT ----------
+function chat(p, raw) {
+  const text = String(raw || '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 120);
+  if (!text) return;
+  const t = time();
+  if (t - p.lastChat < 0.7) return notify(p, 'Slow down a little!');
+  p.lastChat = t;
+  chatOut.push({ n: p.name, c: CLASSES[p.cls].color, text });
 }
 
 // ---------- SHOP ----------
@@ -368,7 +499,7 @@ function buy(p, itemId) {
     case 'ring':
       p.power += 0.15; p.owned.add(item.id);
       break;
-    default: // spells
+    default:
       p.owned.add(item.id); equip(p, item.id);
   }
   notify(p, `Purchased ${item.name}`);
@@ -458,7 +589,8 @@ function updateProjectiles() {
         (t) => t.id !== pr.owner && !t.dead && dist(t.x, t.y, pr.x, pr.y) < 0.6
       );
       const hitSlime = slimes.some((s) => s.hp > 0 && dist(s.x, s.y, pr.x, pr.y) < 0.6);
-      if (hitPlayer || hitSlime) {
+      const hitBossNow = pr.owner && boss.alive && dist(boss.x, boss.y, pr.x, pr.y) < 1.3;
+      if (hitPlayer || hitSlime || hitBossNow) {
         detonate(pr, true);
         done = true;
       }
@@ -488,25 +620,38 @@ function selfInfo(p) {
   };
 }
 
+function bossInfo() {
+  if (!boss.alive) return null;
+  return {
+    name: 'Ember Warden', x: round(boss.x), y: round(boss.y),
+    hp: Math.ceil(boss.hp), mhp: boss.mhp,
+    windup: round(boss.windup), kind: boss.windupKind, total: round(boss.windupTotal),
+    enraged: boss.enraged,
+  };
+}
+
 function broadcast() {
   const list = [...players.values()].map(publicInfo);
   const proj = projectiles.map((p) => ({ id: p.id, sp: p.sp, x: round(p.x), y: round(p.y), c: p.color, s: p.size }));
   const sl = slimes.filter((s) => s.hp > 0).map((s) => ({ id: s.id, x: round(s.x), y: round(s.y), hp: s.hp, mhp: s.mhp }));
+  const boss0 = bossInfo();
   for (const p of players.values()) {
     if (p.ws.readyState !== 1) continue;
     p.ws.send(JSON.stringify({
-      t: 's', me: selfInfo(p), players: list, proj, slimes: sl,
-      fx: fxList, ev: events, casts: castList,
+      t: 's', me: selfInfo(p), players: list, proj, slimes: sl, boss: boss0,
+      fx: fxList, ev: events, ch: chatOut, casts: castList,
     }));
   }
   fxList = [];
   events = [];
+  chatOut = [];
   castList = [];
 }
 
 function tick() {
   updatePlayers();
   updateSlimes();
+  updateBoss();
   updateProjectiles();
   broadcast();
 }
@@ -572,6 +717,9 @@ wss.on('connection', (ws) => {
       case 'buy':
         buy(me, String(msg.item));
         break;
+      case 'chat':
+        chat(me, msg.text);
+        break;
     }
   });
 
@@ -587,4 +735,5 @@ setInterval(tick, DT * 1000);
 
 server.listen(PORT, () => {
   console.log(`Wizard Realm running on port ${PORT}`);
+  spawnBoss();
 });

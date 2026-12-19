@@ -14,7 +14,6 @@
   .pix { font-family: 'Press Start 2P', monospace; line-height: 1.5; }
   .tiny { font-size: 10px; }
   .tiny2 { font-size: 9px; opacity: .85; }
-  .small { font-size: 12px; }
   canvas#game { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; cursor: crosshair; }
   .overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 20; }
   .hidden { display: none !important; }
@@ -41,8 +40,9 @@
   .card { background: var(--panel); border: 4px solid var(--edge); box-shadow: 0 0 0 4px #000, 0 0 40px rgba(255, 200, 90, .15); padding: 24px; width: min(700px, 94vw); text-align: center; position: relative; }
   .card h2 { margin: 0 0 10px; }
   .sub, .help { font-size: 13px; opacity: .85; margin: 8px 0; }
-  input { width: 100%; font: inherit; font-size: 18px; padding: 10px; background: #0d0a18; color: var(--ink); border: 3px solid var(--edge); margin: 12px 0; text-align: center; outline: none; }
-  input:focus { box-shadow: 0 0 0 2px var(--gold); }
+  input { font: inherit; background: #0d0a18; color: var(--ink); border: 3px solid var(--edge); outline: none; }
+  #name { width: 100%; font-size: 18px; padding: 10px; margin: 12px 0; text-align: center; }
+  #name:focus { box-shadow: 0 0 0 2px var(--gold); }
   #classes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
   .cls { border: 3px solid #3b3050; background: #140f24; padding: 10px; cursor: pointer; display: flex; align-items: center; gap: 12px; text-align: left; transition: transform .1s; }
   .cls:hover { transform: translateY(-2px); }
@@ -51,11 +51,12 @@
   .cls small { display: block; font-size: 12px; opacity: .85; margin-top: 4px; }
 
   /* buttons */
-  button { font-family: 'Press Start 2P', monospace; font-size: 10px; background: linear-gradient(#5a3f8a, #3b2b5c); color: #fff; border: 3px solid var(--edge); padding: 12px 14px; cursor: pointer; box-shadow: 0 5px 0 #000; }
+  button { font-family: 'Press Start 2P', monospace; font-size: 10px; background: linear-gradient(#5a3f8a, #3b2b5c); color: #fff; border: 3px solid var(--edge); padding: 12px 14px; cursor: pointer; box-shadow: 0 5px 0 #000; pointer-events: auto; }
   button:hover { filter: brightness(1.15); }
   button:active { transform: translateY(4px); box-shadow: none; }
   button:disabled { opacity: .45; cursor: not-allowed; filter: none; }
   button.wide { width: 100%; font-size: 13px; padding: 14px; }
+  button.small { font-size: 8px; padding: 7px 9px; margin-top: 8px; box-shadow: 0 3px 0 #000; }
 
   /* HUD */
   .panel { position: fixed; background: var(--panel); border: 3px solid var(--edge); box-shadow: 0 0 0 3px #000, 0 6px 0 3px rgba(0, 0, 0, .35); padding: 10px 12px; z-index: 5; pointer-events: none; font-size: 12px; }
@@ -82,11 +83,23 @@
   .slot .k { position: absolute; top: 4px; left: 6px; color: var(--gold); font-size: 10px; }
   .slot .n { position: absolute; bottom: 6px; left: 2px; right: 2px; line-height: 12px; }
   .slot .cdo { position: absolute; left: 0; right: 0; top: 0; background: rgba(0, 0, 0, .68); height: 0; }
-  #feed { left: 12px; bottom: 14px; width: 360px; max-height: 170px; overflow: hidden; font-size: 12px; }
-  #feed div { margin: 2px 0; }
-  #toast { top: 14px; left: 50%; transform: translateX(-50%); font-size: 14px; white-space: nowrap; }
+  .chatbox { left: 12px; bottom: 14px; width: 460px; padding: 8px 10px; font-size: 12px; }
+  #chatlog { height: 190px; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
+  #chatlog div { margin: 2px 0; word-wrap: break-word; }
+  #chatlog .sys { color: #ffe27a; }
+  #chatin { width: 100%; margin-top: 6px; font: inherit; font-size: 12px; padding: 6px; pointer-events: auto; }
+  #chatin:focus { box-shadow: 0 0 0 2px var(--gold); }
+  #boss { top: 12px; left: 50%; transform: translateX(-50%); width: 440px; text-align: center; }
+  #boss .pix { color: #ff8a4a; text-shadow: 2px 2px 0 #000; }
+  .bossbar { height: 18px; background: #241d33; border: 2px solid #000; margin-top: 6px; }
+  #bfill { height: 100%; width: 100%; background: linear-gradient(#ff9a4a, #9a1a0a); transition: width .25s; }
+  #toast { bottom: 150px; left: 50%; transform: translateX(-50%); font-size: 14px; white-space: nowrap; }
   #prompt { bottom: 118px; left: 50%; transform: translateX(-50%); font-size: 14px; white-space: nowrap; }
   #dead { position: fixed; top: 36%; left: 50%; transform: translateX(-50%); font-size: 16px; color: #ff7b7b; text-shadow: 3px 3px 0 #000; z-index: 6; white-space: nowrap; }
+  .tut { right: 12px; top: 230px; width: 300px; pointer-events: auto; font-size: 13px; line-height: 1.5; }
+  .tut .pix { color: var(--gold); font-size: 10px; margin-bottom: 8px; }
+  .tutbtns { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; font-size: 11px; opacity: .9; }
+  .tutbtns button { font-size: 8px; padding: 7px 9px; box-shadow: 0 3px 0 #000; }
 
   /* shop */
   .shopcard { text-align: left; }
@@ -118,7 +131,7 @@
     <input id="name" maxlength="12" placeholder="Wizard name" autocomplete="off">
     <div id="classes"></div>
     <button id="play" class="wide">ENTER THE REALM</button>
-    <p class="help">WASD move &middot; Click or SPACE cast &middot; 1 2 3 skills &middot; E trade &middot; Town hall is safe</p>
+    <p class="help">WASD move &middot; Click or SPACE cast &middot; 1 2 3 skills &middot; E trade &middot; ENTER chat &middot; Town hall is safe</p>
   </div>
 </div>
 
@@ -141,12 +154,25 @@
     <div>ONLINE <b id="hon">0</b></div>
     <hr>
     <div id="lb"></div>
+    <button id="helpBtn" class="small">TUTORIAL</button>
   </div>
   <div class="panel mini"><canvas id="mini" width="120" height="120"></canvas></div>
+  <div id="boss" class="panel hidden">
+    <div id="bname" class="pix tiny">EMBER WARDEN</div>
+    <div class="bossbar"><div id="bfill"></div></div>
+  </div>
   <div id="skills"></div>
-  <div id="feed" class="panel"></div>
+  <div class="panel chatbox">
+    <div id="chatlog"></div>
+    <input id="chatin" class="hidden" maxlength="120" placeholder="Type a message, ENTER to send, ESC to cancel">
+  </div>
   <div id="prompt" class="panel hidden"></div>
   <div id="dead" class="pix hidden"></div>
+  <div id="tut" class="panel tut hidden">
+    <div class="pix" id="tutTitle">TUTORIAL</div>
+    <div id="tutText"></div>
+    <div class="tutbtns"><span id="tutCount"></span><button id="tutNext">SKIP</button></div>
+  </div>
 </div>
 
 <div id="toast" class="panel hidden"></div>
@@ -169,54 +195,29 @@ const CLASS_UI = {
   stormcaller: { name: 'Stormcaller',   color: '#ffe14a', hat: '#5c4a00', blurb: 'Fastest casts. Burns mana quickly.' },
   druid:       { name: 'Verdant Druid', color: '#4cd94c', hat: '#174d17', blurb: 'Thorns root foes. Sturdiest of all.' },
 };
-// wizard body: 8 wide, 11 tall (feet drawn separately so they can step)
 const WIZ_BODY = [
-  '...HH...',
-  '..HHHH..',
-  '.HHHHHH.',
-  'HHHHHHHH',
-  '..ssss..',
-  '..eses..',
-  '..ssss..',
-  '.rrrrrr.',
-  'rrrRRrrr',
-  'rrRrrRrr',
-  'rrrrrrrr',
+  '...HH...', '..HHHH..', '.HHHHHH.', 'HHHHHHHH', '..ssss..', '..eses..',
+  '..ssss..', '.rrrrrr.', 'rrrRRrrr', 'rrRrrRrr', 'rrrrrrrr',
 ];
-const SLIME_ART = [
-  '..gg..',
-  '.gggg.',
-  'gegegg',
-  'gggggg',
-  '.gggg.',
-];
+const SLIME_ART = ['..gg..', '.gggg.', 'gegegg', 'gggggg', '.gggg.'];
 const TREE_ART = [
-  '....LLLL....',
-  '..LLLLLLLL..',
-  '.LLLllllLLL.',
-  'LLLlhhllLLLL',
-  'LLlhhllllLLL',
-  'LLllllllllLL',
-  'LLLllllllLLL',
-  '.LLLLLLLLLL.',
-  '..LLLLLLLL..',
-  '....dTTd....',
-  '.....TT.....',
-  '.....TT.....',
+  '....LLLL....', '..LLLLLLLL..', '.LLLllllLLL.', 'LLLlhhllLLLL', 'LLlhhllllLLL', 'LLllllllllLL',
+  'LLLllllllLLL', '.LLLLLLLLLL.', '..LLLLLLLL..', '....dTTd....', '.....TT.....', '.....TT.....',
 ];
 const TREE_PALS = [
   { L: '#1d5f28', l: '#2f8a3a', h: '#62c25a', d: '#4a2f16', T: '#6b4423' },
   { L: '#8a4b12', l: '#c26b1c', h: '#f0a743', d: '#4a2f16', T: '#6b4423' },
   { L: '#153f2a', l: '#1f5c3c', h: '#3e8a5a', d: '#3a2514', T: '#5a3a1c' },
 ];
-const ROCK_ART = [
-  '..gggg..',
-  '.gGGGGg.',
-  'gGhhGGGg',
-  'gGGGGGGg',
-  'gggggggg',
-];
+const ROCK_ART = ['..gggg..', '.gGGGGg.', 'gGhhGGGg', 'gGGGGGGg', 'gggggggg'];
 const ROCK_PAL = { g: '#3d3d48', G: '#7b7b88', h: '#b4b4c2' };
+const BOSS_ART = [
+  '....KKKKKK....', '...KkkkkkkK...', '..KkhkkkkhkK..', '..KkEkrrkEkK..',
+  '.KkkkrrkkkkkK.', '.KkkkrrrrkkkK.', '.KkkrrrrrrkkK.', '..KkkkkkkkkK..',
+  '..KkhkkkkhkK..', '...KkkkkkkK...', '...KkkrrkkK...', '..KkkKKKKkkK..',
+  '..KKK....KKK..', '.KKK......KKK.',
+];
+const BOSS_PAL = { K: '#1f0d05', k: '#4a2614', h: '#7a3e1e', r: '#ff5a1f', E: '#ffe14a' };
 const PAL = {
   grass: [[79, 154, 60], [92, 170, 70], [70, 141, 53], [104, 182, 80]],
   tall: [[62, 127, 46], [70, 138, 52], [55, 116, 41]],
@@ -229,13 +230,24 @@ const PAL = {
 const WATER_COL = [[40, 98, 168], [52, 118, 192], [86, 152, 216]];
 const FLOWER_COL = ['#ff8fb1', '#ffe066', '#ffffff', '#c59bff'];
 const MINI_COL = { 0: [79, 154, 60], 1: [30, 95, 40], 2: [44, 108, 176], 3: [160, 150, 138], 4: [110, 108, 118], 5: [217, 196, 131], 6: [100, 170, 80], 7: [110, 110, 120], 8: [176, 138, 88], 9: [62, 127, 46] };
+const LANTERNS = [[54, 54], [66, 54], [54, 66], [66, 66]];
 const TIPS = [
   'Stand inside the town hall to stay safe from other wizards.',
   'Kills give gold and XP. If you die, you drop half your gold.',
+  'Team up to beat the Ember Warden. Everyone who hits him shares the loot.',
   'Reach level 5 to unlock Arcane Nova from Sage Elowen.',
-  'Stormcallers cast fastest. Druids take the most hits.',
+  'Press ENTER to chat with other wizards.',
   'Hold the mouse button to keep casting.',
-  'Walk up to a shopkeeper and press E to trade.',
+];
+const TUT_STEPS = [
+  { text: 'Move with WASD or the arrow keys.', done: (s) => me && Math.hypot(me.x - s.x, me.y - s.y) > 1.5 },
+  { text: 'Click or press SPACE to fire your main spell.', done: () => tut.casts > 0 },
+  { text: 'Press 1 to Blink a short distance.', done: () => tut.blinked },
+  { text: 'Walk through a gate into the Town Hall. Nobody can hurt you inside.', done: () => me && inTown(me.x, me.y) },
+  { text: 'Walk up to a shopkeeper and press E to trade.', done: () => tut.shop },
+  { text: 'Press ENTER to chat with other wizards.', done: () => tut.chatted },
+  { text: 'Leave town and defeat a slime to earn gold.', done: (s) => me && me.gold > s.gold },
+  { text: 'The Ember Warden is a mini boss in the east. Team up with friends to beat him!', done: null },
 ];
 
 // ============ DOM + STATE ============
@@ -243,25 +255,26 @@ const $ = (id) => document.getElementById(id);
 const canvas = $('game'), ctx = canvas.getContext('2d');
 const lcanvas = $('lcanvas'), lctx = lcanvas.getContext('2d');
 const hud = $('hud'), shopEl = $('shop'), shopTitleEl = $('shopTitle'), shopItemsEl = $('shopItems');
-const toastEl = $('toast'), feedEl = $('feed'), skillsEl = $('skills'), deadEl = $('dead'), promptEl = $('prompt');
+const toastEl = $('toast'), skillsEl = $('skills'), deadEl = $('dead'), promptEl = $('prompt');
 const loaderEl = $('loader'), lbar = $('lbar'), ltext = $('ltext'), ltip = $('ltip'), lcancel = $('lcancel');
+const chatlog = $('chatlog'), chatin = $('chatin');
 
 let ws = null, W = null, myId = null, me = null, ready = false;
-let state = { players: [], proj: [], slimes: [], fx: [], ev: [], casts: [] };
+let state = { players: [], proj: [], slimes: [], fx: [], ev: [], ch: [], casts: [], boss: null };
 let grid = null, terrain = null, props = [], miniBase = null, vignette = null;
 let shopKey = null, shopSig = '', lastCam = null, cam = { x: 60.5, y: 60.5 };
 let mouseX = 0, mouseY = 0, mouseDown = false, chosen = 'pyromancer', portraitCls = null;
-let lastFrame = performance.now(), connectFake = null, connectTimeout = null, tipTimer = null;
+let chatOpen = false, lastFrame = performance.now(), connectFake = null, connectTimeout = null, tipTimer = null;
 const keys = new Set();
 const disp = {}, anims = new Map(), castFx = new Map(), projView = new Map();
-const particles = [], floats = [], fxClient = [], feedLines = [];
+const particles = [], floats = [], fxClient = [], chatLines = [];
 const prevPlayers = new Map(), prevSlimes = new Map();
+const tut = { active: false, step: 0, snap: null, casts: 0, blinked: false, shop: false, chatted: false };
 const flies = Array.from({ length: 40 }, () => ({ x: null, y: 0, ph: Math.random() * 6.28, sp: 0.3 + Math.random() * 0.4, r: Math.random() * 6.28 }));
 
 // ============ UTIL ============
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function hash(x, y) {
   let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263);
@@ -297,13 +310,41 @@ function note(text) {
   clearTimeout(note.t);
   note.t = setTimeout(() => toastEl.classList.add('hidden'), 2200);
 }
-function addFeed(text) {
-  feedLines.push(text);
-  if (feedLines.length > 6) feedLines.shift();
-  feedEl.innerHTML = feedLines.map((l) => `<div>${escapeHtml(l)}</div>`).join('');
-}
 function send(obj) {
   if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj));
+}
+function inTown(x, y) {
+  const tx = Math.floor(x), ty = Math.floor(y);
+  return tx >= W.town.x1 && tx <= W.town.x2 && ty >= W.town.y1 && ty <= W.town.y2;
+}
+
+// ============ CHAT ============
+function addChat(line) {
+  chatLines.push(line);
+  if (chatLines.length > 40) chatLines.shift();
+  chatlog.innerHTML = chatLines.slice(-9).map((l) => l.sys
+    ? `<div class="sys">${escapeHtml(l.text)}</div>`
+    : `<div><b style="color:${l.c}">${escapeHtml(l.n)}:</b> ${escapeHtml(l.text)}</div>`).join('');
+}
+function openChat() {
+  chatOpen = true;
+  keys.clear();
+  chatin.classList.remove('hidden');
+  chatin.focus();
+}
+function closeChat() {
+  chatOpen = false;
+  chatin.value = '';
+  chatin.classList.add('hidden');
+  chatin.blur();
+}
+function submitChat() {
+  const text = chatin.value.trim();
+  if (text) {
+    send({ t: 'chat', text });
+    tut.chatted = true;
+  }
+  closeChat();
 }
 
 // ============ LOADER + LOGIN ============
@@ -351,6 +392,8 @@ markChosen();
 $('play').onclick = startGame;
 $('name').addEventListener('keydown', (e) => { if (e.key === 'Enter') startGame(); });
 $('shopClose').onclick = closeShop;
+$('helpBtn').onclick = () => startTutorial();
+$('tutNext').onclick = () => endTutorial();
 
 function startGame() {
   if (ws) return;
@@ -359,10 +402,7 @@ function startGame() {
   showLoader();
   setLoad(8, 'CONNECTING TO THE REALM');
   let fake = 8;
-  connectFake = setInterval(() => {
-    fake = Math.min(60, fake + 1.2);
-    lbar.style.width = fake + '%';
-  }, 180);
+  connectFake = setInterval(() => { fake = Math.min(60, fake + 1.2); lbar.style.width = fake + '%'; }, 180);
   connectTimeout = setTimeout(() => {
     if (!ready) showLoadError('COULD NOT REACH THE SERVER. RUN NPM START, THEN OPEN HTTP://LOCALHOST:3000');
   }, 8000);
@@ -385,7 +425,6 @@ async function boot() {
   setLoad(35, 'WEAVING WIZARD SPRITES');
   await sleep(120);
   for (const c of Object.keys(CLASS_UI)) spriteCanvas(`wiz:${c}:${Z}`, WIZ_BODY, wizPal(c), Z);
-  spriteCanvas('slime', SLIME_ART, { g: '#58d16a', e: '#0a2a10' }, Z);
   setLoad(70, 'GATHERING SHOPKEEPERS');
   await sleep(150);
   setLoad(100, 'READY');
@@ -419,6 +458,39 @@ async function enterWorld(m) {
   hideLoader();
   hud.classList.remove('hidden');
   ready = true;
+  let done = false;
+  try { done = !!localStorage.getItem('wr_tut_done'); } catch (e) {}
+  if (!done) startTutorial();
+}
+
+// ============ TUTORIAL ============
+function startTutorial() {
+  tut.active = true;
+  tut.step = 0;
+  tut.snap = me ? { x: me.x, y: me.y, gold: me.gold } : null;
+  $('tut').classList.remove('hidden');
+  renderTut();
+}
+function renderTut() {
+  const s = TUT_STEPS[tut.step];
+  $('tutCount').textContent = `STEP ${tut.step + 1}/${TUT_STEPS.length}`;
+  $('tutText').textContent = s.text;
+  $('tutNext').textContent = tut.step === TUT_STEPS.length - 1 ? 'FINISH' : 'SKIP';
+}
+function endTutorial() {
+  tut.active = false;
+  $('tut').classList.add('hidden');
+  try { localStorage.setItem('wr_tut_done', '1'); } catch (e) {}
+}
+function tutorialTick() {
+  if (!tut.active || !me) return;
+  if (!tut.snap) tut.snap = { x: me.x, y: me.y, gold: me.gold };
+  const step = TUT_STEPS[tut.step];
+  if (!step.done || !step.done(tut.snap)) return;
+  tut.step++;
+  tut.snap = { x: me.x, y: me.y, gold: me.gold };
+  if (tut.step >= TUT_STEPS.length) endTutorial();
+  else renderTut();
 }
 
 // ============ SPRITES ============
@@ -437,7 +509,7 @@ function spriteCanvas(key, art, pal, z) {
   let c = spriteCache.get(key);
   if (c) return c;
   c = document.createElement('canvas');
-  c.width = art[0].length * z;
+  c.width = Math.max(...art.map((r) => r.length)) * z;
   c.height = art.length * z;
   drawArt(c.getContext('2d'), art, pal, 0, 0, z);
   spriteCache.set(key, c);
@@ -457,10 +529,10 @@ function nameTag(g, text, x, y, color) {
   g.fillText(text, x, y);
 }
 
-// Draws a wizard with feet at (o.x, o.y). Facing flips the sprite.
+// Draws a wizard with its feet at (o.x, o.y). o.facing flips it.
 function drawWizard(g, o) {
   const z = o.z || Z;
-  const body = spriteCanvas(`wiz:${o.cls || o.key}:${z}`, WIZ_BODY, o.pal, z);
+  const body = spriteCanvas(`${o.cls ? 'wiz:' + o.cls : o.key}:${z}`, WIZ_BODY, o.pal, z);
   const color = o.color || CLASS_UI[o.cls].color;
   const phase = o.phase || 0;
   const leftUp = (phase % 2) < 1;
@@ -490,11 +562,9 @@ function drawWizard(g, o) {
   g.globalAlpha = alpha;
   g.scale(o.facing < 0 ? -1 : 1, 1);
   g.drawImage(body, -4 * z, top);
-  // feet
   g.fillStyle = '#2b1b10';
   g.fillRect(-2 * z, -z + bob + (leftUp ? -z : 0), 2 * z, z);
   g.fillRect(z, -z + bob + (leftUp ? 0 : -z), 2 * z, z);
-  // staff + glowing orb
   g.fillStyle = '#8b5a2b';
   g.fillRect(4 * z, top + 3 * z - raise, z, 9 * z);
   const pulse = 0.5 + 0.5 * Math.sin(o.t * 6 + o.seed);
@@ -504,7 +574,6 @@ function drawWizard(g, o) {
   g.arc(4.5 * z, top + 2.5 * z - raise, z * (1.6 + pulse * 0.6 + cast * 2.5), 0, Math.PI * 2);
   g.fill();
   g.globalAlpha = alpha;
-  g.fillStyle = color;
   g.fillRect(4 * z, top + 2 * z - raise, z, z);
   if (cast > 0) {
     g.fillStyle = '#f2c49b';
@@ -554,6 +623,26 @@ function drawSlime(g, id, sx, sy, hp, mhp, t) {
   }
 }
 
+function drawBoss(g, b, offX, offY, t) {
+  const z = 6;
+  const sx = Math.round(b.x * PX + offX), sy = Math.round(b.y * PX + offY);
+  const img = spriteCanvas('boss', BOSS_ART, BOSS_PAL, z);
+  const bob = Math.round(Math.sin(t * 2) * 3);
+  g.fillStyle = 'rgba(0,0,0,.35)';
+  g.beginPath();
+  g.ellipse(sx, sy + 4, 40, 12, 0, 0, Math.PI * 2);
+  g.fill();
+  if (b.enraged) {
+    g.globalAlpha = 0.3 + 0.25 * Math.sin(t * 10);
+    g.fillStyle = '#ff3b1f';
+    g.beginPath();
+    g.arc(sx, sy - 40, 60, 0, Math.PI * 2);
+    g.fill();
+    g.globalAlpha = 1;
+  }
+  g.drawImage(img, sx - img.width / 2, sy - img.height + bob);
+}
+
 function drawProp(g, pr, offX, offY, t) {
   const cx = Math.round((pr.x + 0.5) * PX + offX), by = Math.round((pr.y + 1) * PX + offY);
   if (pr.kind === 'tree') {
@@ -575,16 +664,91 @@ function drawProp(g, pr, offX, offY, t) {
   }
 }
 
-function drawCounter(g, sh, offX, offY) {
+// Shop stall: striped canopy with scallops, poles, and a hanging sign
+function drawStall(g, sh, offX, offY) {
+  const cx = Math.round((sh.x + 0.5) * PX + offX), fy = Math.round((sh.y + 0.5) * PX + offY);
+  const top = fy - 58, x0 = cx - 28;
+  g.fillStyle = '#4a2c12';
+  g.fillRect(x0, top + 12, 3, fy - top - 12);
+  g.fillRect(x0 + 53, top + 12, 3, fy - top - 12);
+  for (let i = 0; i < 8; i++) {
+    const stripe = i % 2 ? '#f6ecd0' : sh.color;
+    g.fillStyle = stripe;
+    g.fillRect(x0 + i * 7, top, 7, 12);
+    g.beginPath();
+    g.moveTo(x0 + i * 7, top + 12);
+    g.lineTo(x0 + i * 7 + 7, top + 12);
+    g.lineTo(x0 + i * 7 + 3.5, top + 17);
+    g.closePath();
+    g.fill();
+  }
+  g.fillStyle = 'rgba(0,0,0,.25)';
+  g.fillRect(x0, top + 18, 56, 2);
+  g.fillStyle = '#5b3a1d';
+  g.fillRect(cx - 34, top - 16, 68, 14);
+  g.fillStyle = sh.color;
+  g.fillRect(cx - 34, top - 16, 68, 2);
+  g.font = '8px "Press Start 2P", monospace';
+  g.textAlign = 'center';
+  g.lineWidth = 3;
+  g.strokeStyle = '#000';
+  g.strokeText(sh.sign, cx, top - 6);
+  g.fillStyle = sh.color;
+  g.fillText(sh.sign, cx, top - 6);
+}
+
+function drawCounter(g, sh, offX, offY, t) {
   const cx = Math.round((sh.x + 0.5) * PX + offX), fy = Math.round((sh.y + 1) * PX + offY);
   g.fillStyle = 'rgba(0,0,0,.3)';
   g.fillRect(cx - 24, fy - 3, 48, 4);
   g.fillStyle = '#5b3a1d';
   g.fillRect(cx - 24, fy - 14, 48, 12);
-  g.fillStyle = sh.color;
-  g.fillRect(cx - 24, fy - 14, 48, 3);
   g.fillStyle = '#7a4f28';
-  for (let i = 0; i < 4; i++) g.fillRect(cx - 22 + i * 12, fy - 10, 2, 8);
+  g.fillRect(cx - 24, fy - 14, 48, 2);
+  for (let i = 0; i < 4; i++) { g.fillStyle = '#4a2c12'; g.fillRect(cx - 22 + i * 12, fy - 10, 2, 8); }
+  const top = fy - 14;
+  if (sh.kind === 'alchemy') {
+    ['#5ce07a', '#4fa8ff', '#ff5c72'].forEach((c, i) => {
+      const bx = cx - 16 + i * 11;
+      g.fillStyle = c; g.fillRect(bx, top - 7, 5, 7);
+      g.fillStyle = '#e8d9b0'; g.fillRect(bx + 1, top - 9, 3, 2);
+    });
+  } else if (sh.kind === 'smith') {
+    g.fillStyle = '#3a3a44';
+    g.fillRect(cx - 8, top - 6, 16, 4);
+    g.fillRect(cx - 4, top - 2, 8, 2);
+    g.fillStyle = '#b9c0cc';
+    g.fillRect(cx + 10, top - 10, 2, 10);
+    g.fillStyle = '#8b5a2b'; g.fillRect(cx + 9, top, 4, 2);
+  } else {
+    ['#9a4fd1', '#3fb8ff', '#ffe14a'].forEach((c, i) => {
+      g.fillStyle = c; g.fillRect(cx - 17 + i * 3, top - 8 + i * 2, 12, 4);
+    });
+    const flick = 2 + Math.sin(t * 12 + sh.x) * 1;
+    g.fillStyle = '#f4ecd6'; g.fillRect(cx + 12, top - 6, 3, 6);
+    g.fillStyle = '#ffb13b'; g.fillRect(cx + 12, top - 6 - flick, 3, flick);
+  }
+}
+
+function drawLantern(g, lx, ly, offX, offY, t) {
+  const cx = Math.round((lx + 0.5) * PX + offX), fy = Math.round((ly + 1) * PX + offY);
+  g.fillStyle = '#2a1b0e';
+  g.fillRect(cx - 2, fy - 30, 4, 30);
+  g.fillStyle = '#ffd86b';
+  g.fillRect(cx - 5, fy - 36, 10, 8);
+  g.fillStyle = '#5b3a1d';
+  g.fillRect(cx - 6, fy - 38, 12, 2);
+}
+function drawLanternGlow(g, lx, ly, offX, offY, t) {
+  const cx = (lx + 0.5) * PX + offX, cy = (ly + 1) * PX + offY - 32;
+  const p = 0.7 + 0.3 * Math.sin(t * 4 + lx);
+  g.globalCompositeOperation = 'lighter';
+  const grad = g.createRadialGradient(cx, cy, 2, cx, cy, 90);
+  grad.addColorStop(0, `rgba(255,190,90,${0.35 * p})`);
+  grad.addColorStop(1, 'rgba(255,190,90,0)');
+  g.fillStyle = grad;
+  g.fillRect(cx - 90, cy - 90, 180, 180);
+  g.globalCompositeOperation = 'source-over';
 }
 
 // ============ TERRAIN ============
@@ -727,6 +891,10 @@ function drawMinimap() {
   g.imageSmoothingEnabled = false;
   g.clearRect(0, 0, mc.width, mc.height);
   g.drawImage(miniBase, 0, 0, mc.width, mc.height);
+  if (state.boss) {
+    g.fillStyle = '#ff5a1f';
+    g.fillRect(state.boss.x * s - 2, state.boss.y * s - 2, 5, 5);
+  }
   for (const sl of state.slimes) {
     g.fillStyle = '#7dff9a';
     g.fillRect(sl.x * s - 0.5, sl.y * s - 0.5, 2, 2);
@@ -759,9 +927,7 @@ function onState(m) {
     if (old) {
       if (p.hp < old.hp) hurtFx(p.x, p.y, old.hp - p.hp);
       if (p.dead && !old.dead) deathFx(p.x, p.y, p.cls);
-      if (!p.dead && !old.dead && Math.hypot(p.x - old.x, p.y - old.y) > 1.5) {
-        burst(p.x, p.y, '#c9a8ff', 18, 2.5, 3, 0.2);
-      }
+      if (!p.dead && !old.dead && Math.hypot(p.x - old.x, p.y - old.y) > 1.5) burst(p.x, p.y, '#c9a8ff', 18, 2.5, 3, 0.2);
     }
     prevPlayers.set(p.id, { hp: p.hp, x: p.x, y: p.y, dead: p.dead, cls: p.cls });
   }
@@ -782,20 +948,37 @@ function onState(m) {
   }
 
   for (const f of m.fx) fxClient.push({ ...f, born: now });
-  for (const e of m.ev) addFeed(e);
+  for (const e of m.ev) addChat({ sys: true, text: e });
+  for (const c of m.ch) addChat(c);
 
+  updateBossUi(m.boss);
   updateHud();
   if (shopKey) {
     if (nearestShop(3.5) !== shopKey) closeShop();
     else renderShop();
   }
   updatePrompt();
+  tutorialTick();
+}
+
+function updateBossUi(b) {
+  const el = $('boss');
+  if (!b) { el.classList.add('hidden'); return; }
+  el.classList.remove('hidden');
+  $('bname').textContent = b.name.toUpperCase() + (b.windup > 0 ? '  !!' : '');
+  $('bfill').style.width = clamp((b.hp / b.mhp) * 100, 0, 100) + '%';
 }
 
 function onCast(c, now) {
   castFx.set(c.id, { born: now, kind: c.kind, sp: c.sp });
-  if (c.kind === 'bolt') burst(c.x + c.dx * 0.6, c.y + c.dy * 0.6, c.c, 8, 2.5, 2, 0.5);
-  else if (c.kind === 'nova') burst(c.x, c.y, c.c, 36, 4.5, 3, 0.3);
+  if (c.id === myId) {
+    tut.casts++;
+    if (c.kind === 'blink') tut.blinked = true;
+  }
+  if (c.kind === 'bolt') {
+    burst(c.x + c.dx * 0.6, c.y + c.dy * 0.6, c.c, 8, 2.5, 2, 0.5);
+    fxClient.push({ x: c.x + c.dx * 0.6, y: c.y + c.dy * 0.6, r: 0.4, color: c.c, born: now });
+  } else if (c.kind === 'nova') burst(c.x, c.y, c.c, 36, 4.5, 3, 0.3);
   else if (c.kind === 'heal') burst(c.x, c.y, '#7dff9a', 16, 1.6, 2, -0.8);
   else if (c.kind === 'blink') burst(c.x, c.y, '#c9a8ff', 20, 2.2, 3, 0.1);
 }
@@ -813,10 +996,32 @@ function syncProjectiles(list) {
   }
   for (const [id, v] of projView) {
     if (!seen.has(id)) {
-      burst(v.x, v.y, v.c || '#fff', 16, 2.6, 3, 0.8);
-      burst(v.x, v.y, '#fff3c4', 6, 1.8, 2, 0.2);
+      impactStyle(v.sp, v.x, v.y, v.c);
       projView.delete(id);
     }
+  }
+}
+
+// Each spell explodes differently when it lands
+function impactStyle(sp, x, y, c) {
+  const now = performance.now();
+  if (sp === 'meteor') {
+    fxClient.push({ x, y, r: 1.8, color: c || '#ff5a1f', born: now });
+    burst(x, y, '#ff7a2f', 40, 3, 4, 0.4);
+    burst(x, y, '#555566', 14, 1.2, 5, -0.6);
+  } else if (sp === 'frostbolt') {
+    fxClient.push({ x, y, r: 0.9, color: '#8ff0ff', born: now });
+    burst(x, y, '#dff8ff', 16, 2.4, 2, 0.9);
+    burst(x, y, '#8ff0ff', 8, 1, 3, 0.2);
+  } else if (sp === 'chainbolt') {
+    fxClient.push({ x, y, r: 0.7, color: '#fff26a', born: now });
+    burst(x, y, '#fff26a', 18, 4, 2, 0.1);
+  } else if (sp === 'thornshot') {
+    fxClient.push({ x, y, r: 0.8, color: '#7cff6a', born: now });
+    burst(x, y, '#7cff6a', 14, 2, 3, 0.6);
+  } else {
+    fxClient.push({ x, y, r: 0.9, color: c || '#ff7a2f', born: now });
+    burst(x, y, '#ff7a2f', 18, 2.6, 3, 0.6);
   }
 }
 
@@ -839,7 +1044,6 @@ function deathFx(x, y, cls) {
   burst(x, y, CLASS_UI[cls] ? CLASS_UI[cls].color : '#fff', 34, 3.5, 3, 1.5);
   floats.push({ x, y: y - 0.6, text: 'DOWN', color: '#ff6b6b', born: performance.now(), big: true });
 }
-function impactAt(x, y) { burst(x, y, '#fff3c4', 6, 1.8, 2, 0.2); }
 
 function updateEffects(dt) {
   const now = performance.now();
@@ -1025,7 +1229,7 @@ function renderSlots() {
   }).join('');
 }
 function updatePrompt() {
-  const k = shopKey ? null : nearestShop(2.5);
+  const k = shopKey || chatOpen ? null : nearestShop(2.5);
   promptEl.classList.toggle('hidden', !k);
   if (k) promptEl.textContent = `PRESS E TO TRADE WITH ${W.shops[k].name.toUpperCase()}`;
 }
@@ -1049,6 +1253,7 @@ function interact() {
 function openShop(key) {
   shopKey = key;
   shopSig = '';
+  tut.shop = true;
   shopEl.classList.remove('hidden');
   renderShop();
 }
@@ -1093,6 +1298,27 @@ function render(nowMs) {
 
   g.imageSmoothingEnabled = false;
   g.drawImage(terrain[Math.floor(nowMs / 450) % 2], offX, offY, W.mapW * PX, W.mapH * PX);
+
+  // boss warning circle on the ground
+  const b = state.boss;
+  if (b && b.windup > 0) {
+    const r = b.kind === 'slam' ? 2.6 : 1.6;
+    const k = 1 - b.windup / b.total;
+    const bx = b.x * PX + offX, by = b.y * PX + offY;
+    g.globalAlpha = 0.2 + k * 0.5;
+    g.fillStyle = b.kind === 'slam' ? '#ff3b1f' : '#ffb13b';
+    g.beginPath();
+    g.arc(bx, by, r * PX * (0.4 + 0.6 * k), 0, Math.PI * 2);
+    g.fill();
+    g.globalAlpha = 0.9;
+    g.strokeStyle = '#ffe14a';
+    g.lineWidth = 3;
+    g.beginPath();
+    g.arc(bx, by, r * PX, 0, Math.PI * 2);
+    g.stroke();
+    g.globalAlpha = 1;
+  }
+
   drawFlies(g, t, offX, offY);
 
   const halfW = cw / PX / 2 + 3, halfH = ch / PX / 2 + 3;
@@ -1104,24 +1330,34 @@ function render(nowMs) {
     ents.push({ y: pr.y + 1, draw: () => drawProp(g, pr, offX, offY, t) });
   }
 
+  for (const [lx, ly] of LANTERNS) {
+    ents.push({ y: ly + 1, draw: () => drawLantern(g, lx, ly, offX, offY, t) });
+  }
+
   for (const k in W.shops) {
     const sh = W.shops[k];
     const pal = { H: '#4a2c12', r: sh.color, R: shade(sh.color, 0.6), s: '#f2c49b', e: '#111' };
+    ents.push({ y: sh.y + 0.2, draw: () => drawStall(g, sh, offX, offY) });
     ents.push({
       y: sh.y + 0.5,
       draw: () => drawWizard(g, {
-        key: 'shop:' + k, pal, color: sh.color, name: sh.name,
+        key: 'shop:' + k, pal, color: sh.color,
         x: (sh.x + 0.5) * PX + offX, y: (sh.y + 0.5) * PX + offY,
         phase: 0, moving: false, facing: 1, t, seed: sh.x, casting: 0,
       }),
     });
-    ents.push({ y: sh.y + 1.5, draw: () => drawCounter(g, sh, offX, offY) });
+    ents.push({ y: sh.y + 1.5, draw: () => drawCounter(g, sh, offX, offY, t) });
   }
 
   state.slimes.forEach((s) => {
     const d = smooth('s' + s.id, s.x, s.y);
     ents.push({ y: d.y, draw: () => drawSlime(g, s.id, d.x * PX + offX, d.y * PX + offY, s.hp, s.mhp, t) });
   });
+
+  if (b) {
+    const bd = smooth('boss', b.x, b.y);
+    ents.push({ y: bd.y + 1, draw: () => drawBoss(g, { x: bd.x, y: bd.y, enraged: b.enraged }, offX, offY, t) });
+  }
 
   for (const p of state.players) {
     const d = smooth(p.id, p.x, p.y);
@@ -1139,7 +1375,10 @@ function render(nowMs) {
     });
   }
 
-  ents.sort((a, b) => a.y - b.y);
+  // soft light glows from the lanterns, drawn under the sprites
+  for (const [lx, ly] of LANTERNS) drawLanternGlow(g, lx, ly, offX, offY, t);
+
+  ents.sort((a, b2) => a.y - b2.y);
   for (const e of ents) e.draw();
 
   for (const v of projView.values()) drawProjectile(g, v, offX, offY, t);
@@ -1194,17 +1433,23 @@ function aimPos() {
   return { x: (mouseX - lastCam.offX) / PX, y: (mouseY - lastCam.offY) / PX };
 }
 function castPrimary() {
-  if (!me || shopKey) return;
+  if (!me || shopKey || chatOpen) return;
   send({ t: 'cast', slot: 'primary', ...aimPos() });
 }
 function castSlot(i) {
-  if (!me || shopKey) return;
+  if (!me || shopKey || chatOpen) return;
   send({ t: 'cast', slot: i, ...aimPos() });
 }
 
 addEventListener('keydown', (e) => {
   if (!ready) return;
-  if (e.code === 'Escape') return closeShop();
+  if (chatOpen) {
+    if (e.code === 'Enter') { e.preventDefault(); submitChat(); }
+    else if (e.code === 'Escape') closeChat();
+    return;
+  }
+  if (e.code === 'Enter') { e.preventDefault(); openChat(); return; }
+  if (e.code === 'Escape') { closeShop(); return; }
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   keys.add(e.code);
   if (e.repeat || shopKey) return;
@@ -1229,25 +1474,26 @@ setInterval(() => { if (mouseDown) castPrimary(); }, 120);
 setInterval(() => {
   if (!ws || ws.readyState !== 1 || !myId) return;
   let dx = 0, dy = 0;
-  if (keys.has('KeyW') || keys.has('ArrowUp')) dy -= 1;
-  if (keys.has('KeyS') || keys.has('ArrowDown')) dy += 1;
-  if (keys.has('KeyA') || keys.has('ArrowLeft')) dx -= 1;
-  if (keys.has('KeyD') || keys.has('ArrowRight')) dx += 1;
-  if (shopKey) { dx = 0; dy = 0; }
+  if (!chatOpen && !shopKey) {
+    if (keys.has('KeyW') || keys.has('ArrowUp')) dy -= 1;
+    if (keys.has('KeyS') || keys.has('ArrowDown')) dy += 1;
+    if (keys.has('KeyA') || keys.has('ArrowLeft')) dx -= 1;
+    if (keys.has('KeyD') || keys.has('ArrowRight')) dx += 1;
+  }
   const len = Math.hypot(dx, dy) || 1;
   send({ t: 'input', dx: dx / len, dy: dy / len });
 }, 50);
 
-// ============ LOOP + BOOT ============
+// ============ LOOP ============
 function resize() {
   canvas.width = innerWidth;
   canvas.height = innerHeight;
   const cx = canvas.width / 2, cy = canvas.height / 2;
-  vignette = ctx.createRadialGradient(cx, cy, Math.min(cw(), ch()) * 0.35, cx, cy, Math.max(cw(), ch()) * 0.72);
+  const m = Math.min(canvas.width, canvas.height), M = Math.max(canvas.width, canvas.height);
+  vignette = ctx.createRadialGradient(cx, cy, m * 0.35, cx, cy, M * 0.72);
   vignette.addColorStop(0, 'rgba(0,0,0,0)');
   vignette.addColorStop(1, 'rgba(5,3,12,0.55)');
 }
-const cw = () => canvas.width, ch = () => canvas.height;
 addEventListener('resize', resize);
 resize();
 
