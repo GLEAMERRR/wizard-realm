@@ -1,5 +1,5 @@
 // Wizard Realm - authoritative multiplayer server (Node.js + ws)
-// Accounts, saved characters and looks, weapons, quests, two bosses, and spells.
+// Accounts, saved characters and looks, class powers, weapons, hats, quests, bosses, enemies, spells.
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -15,7 +15,7 @@ const MAP_W = 120;
 const MAP_H = 120;
 const MAX_LEVEL = 10;
 const MAX_PLAYERS = 60;
-const SLIME_COUNT = 12;
+const SLIME_COUNT = 14;
 const TOWN = { x1: 52, y1: 52, x2: 68, y2: 68 }; // includes the walls
 const SPAWN = { x: 60, y: 60 };
 const LIRA = { name: 'Quest Keeper Lira', x: 63, y: 80 };
@@ -25,6 +25,13 @@ const BOSSES = {
   frost: { name: 'Frost Colossus', home: { x: 17.5, y: 17.5 }, hp: 1000, respawn: 120, color: '#8ff0ff', melee: 'nova', vol: 'frostbolt', spawnMsg: 'The Frost Colossus stirs in the frozen north-west!' },
 };
 const BOSS_KEYS = Object.keys(BOSSES);
+
+// Smaller enemies that roam the fields
+const MOB_TYPES = {
+  golem: { name: 'Stone Golem', hp: 90, speed: 0.9, dmg: 12, rate: 1.5, aggro: 5, respawn: 40, gold: 40, xp: 40 },
+  wisp:  { name: 'Shade Wisp', hp: 35, speed: 2.0, dmg: 7, rate: 2.0, aggro: 7, ranged: 6, respawn: 25, gold: 25, xp: 25 },
+};
+const MOB_COUNTS = { golem: 6, wisp: 8 };
 
 const QUESTS = {
   frost_bounty: {
@@ -44,15 +51,20 @@ const SOLID = new Set([TREE, WATER, WALL, ROCK]);
 const GRASS_LIKE = new Set([GRASS, FLOWER, TALL]);
 
 // ---------- DATA ----------
-// speed is in tiles per second (raised in v6: the old values felt slow)
+// Each class has its own power on key 1 and a passive trait.
 const CLASSES = {
-  pyromancer:  { name: 'Pyromancer',    color: '#ff5a1f', hp: 100, mp: 90,  speed: 3.6, primary: 'fireball' },
-  cryomancer:  { name: 'Cryomancer',    color: '#3fb8ff', hat: '#153f6e', hp: 110, mp: 90,  speed: 3.4, primary: 'frostbolt' },
-  stormcaller: { name: 'Stormcaller',   color: '#ffe14a', hp: 90,  mp: 110, speed: 4.0, primary: 'chainbolt' },
-  druid:       { name: 'Verdant Druid', color: '#4cd94c', hp: 130, mp: 75,  speed: 3.2, primary: 'thornshot' },
+  pyromancer:  { name: 'Pyromancer',    color: '#ff5a1f', hp: 100, mp: 90,  speed: 3.6, primary: 'fireball',  sig: 'eruption',    passive: 'burn' },
+  cryomancer:  { name: 'Cryomancer',    color: '#3fb8ff', hp: 110, mp: 90,  speed: 3.4, primary: 'frostbolt', sig: 'ice_wall',    passive: 'frozen_heart' },
+  stormcaller: { name: 'Stormcaller',   color: '#ffe14a', hp: 90,  mp: 110, speed: 4.0, primary: 'chainbolt', sig: 'thunderclap', passive: 'storm_charge' },
+  druid:       { name: 'Verdant Druid', color: '#4cd94c', hp: 130, mp: 75,  speed: 3.2, primary: 'thornshot', sig: 'vine_lash',   passive: 'regrowth' },
+};
+const PASSIVE_TEXT = {
+  burn: 'Primary bolts set foes on fire.',
+  frozen_heart: 'Below 30% HP, you take 25% less damage.',
+  storm_charge: 'Your primary attack recharges 10% faster.',
+  regrowth: 'Heal slowly when you have not taken damage for 5 seconds.',
 };
 
-// Starting look per class (indexes into the client's skin, robe, hat, and eye lists)
 const CLASS_LOOK = {
   pyromancer:  { skin: 0, robe: 0, hat: 0, hs: 0, eyes: 0 },
   cryomancer:  { skin: 0, robe: 1, hat: 1, hs: 0, eyes: 1 },
@@ -71,6 +83,15 @@ const WEAPONS = {
 };
 const DEFAULT_WEAPON = 'staff_apprentice';
 
+const HATS = {
+  hat_witch:  { name: 'Witch Hat',     desc: 'Tall, purple, and spooky', price: 200, level: 1 },
+  hat_leaf:   { name: 'Leaf Crown',    desc: 'Woven from living vines', price: 220, level: 2 },
+  hat_ember:  { name: 'Ember Crown',   desc: 'Flames dance on the points', price: 300, level: 2 },
+  hat_horns:  { name: 'Dragon Horns',  desc: 'Curved, black, and sharp', price: 250, level: 3 },
+  hat_frost:  { name: 'Frost Tiara',   desc: 'Cold to the touch', price: 350, level: 4 },
+  hat_halo:   { name: 'Golden Halo',   desc: 'A ring of light above you', price: 600, level: 6 },
+};
+
 const SPELLS = {
   blink:          { name: 'Blink',           cost: 15, cd: 4,   kind: 'blink', dist: 5 },
   fireball:       { name: 'Fireball',        cost: 8,  cd: 0.5, kind: 'bolt', dmg: 14, speed: 7,  life: 1.0, color: '#ff7a2f', size: 3 },
@@ -78,16 +99,24 @@ const SPELLS = {
   chainbolt:      { name: 'Chain Bolt',      cost: 9,  cd: 0.5, kind: 'bolt', dmg: 12, speed: 10, life: 0.7, color: '#fff26a', size: 2 },
   thornshot:      { name: 'Thornshot',       cost: 8,  cd: 0.5, kind: 'bolt', dmg: 11, speed: 7,  life: 1.0, color: '#7cff6a', size: 3, root: 1 },
   mend:           { name: 'Mend',            cost: 30, cd: 8,   kind: 'heal', amount: 35 },
-  meteor:         { name: 'Meteor',          cost: 35, cd: 6,   kind: 'bolt', dmg: 40, speed: 4,  life: 1.5, color: '#ff3b1f', size: 5, splash: 1.8 },
-  nova:           { name: 'Arcane Nova',     cost: 45, cd: 9,   kind: 'nova', dmg: 22, radius: 3, color: '#c58bff' },
+  meteor:         { name: 'Meteor',          cost: 35, cd: 6,   kind: 'bolt', dmg: 55, speed: 4,  life: 1.5, color: '#ff3b1f', size: 5, splash: 1.8 },
+  nova:           { name: 'Arcane Nova',     cost: 45, cd: 9,   kind: 'nova', dmg: 30, radius: 3.2, color: '#c58bff' },
   ember_dash:     { name: 'Ember Dash',      cost: 20, cd: 5,   kind: 'dash', dist: 4, dmg: 18, color: '#ff7a2f' },
   frost_shield:   { name: 'Frost Shield',    cost: 25, cd: 12,  kind: 'shield', amount: 40, dur: 6, color: '#8ff0ff' },
-  vine_trap:      { name: 'Vine Trap',       cost: 22, cd: 7,   kind: 'trap', dmg: 10, radius: 1.0, life: 12, root: 1.5, color: '#7cff6a' },
+  vine_trap:      { name: 'Bramble Patch',   cost: 22, cd: 7,   kind: 'zone', style: 'bramble', radius: 1.3, dur: 8, dps: 6, root: 1.0, color: '#4cd94c' },
   thunder_strike: { name: 'Thunder Strike',  cost: 40, cd: 8,   kind: 'strike', dmg: 45, radius: 1.6, delay: 0.9, color: '#fff26a' },
   stone_skin:     { name: 'Stone Skin',      cost: 25, cd: 14,  kind: 'buff', dur: 6, color: '#c9a24a' },
   chain_lightning:{ name: 'Chain Lightning', cost: 25, cd: 6,   kind: 'chain', dmg: 16, range: 4, max: 3, color: '#fff26a' },
-  gravity_well:   { name: 'Gravity Well',    cost: 30, cd: 9,   kind: 'zone', radius: 2.6, dur: 2.5, dps: 12, pull: 2.2, color: '#b58cff' },
+  gravity_well:   { name: 'Gravity Well',    cost: 30, cd: 9,   kind: 'zone', style: 'gravity', radius: 2.6, dur: 2.5, dps: 12, pull: 2.2, color: '#b58cff' },
   starfall:       { name: 'Starfall',        cost: 60, cd: 14,  kind: 'strike', dmg: 70, radius: 2.4, delay: 1.4, color: '#ffe14a' },
+  blizzard:       { name: 'Blizzard',        cost: 40, cd: 12,  kind: 'zone', style: 'blizzard', radius: 3, dur: 5, dps: 6, slow: 1.5, color: '#bff4ff' },
+  life_drain:     { name: 'Life Drain',      cost: 18, cd: 3,   kind: 'bolt', dmg: 16, speed: 6, life: 1.0, color: '#c03bff', size: 3, leech: true },
+  earthquake:     { name: 'Earthquake',      cost: 45, cd: 12,  kind: 'strike', dmg: 35, radius: 3, delay: 1.2, root: 1.5, color: '#c9a24a' },
+  // class powers (key 1)
+  eruption:       { name: 'Eruption',        cost: 25, cd: 7,   kind: 'strike', dmg: 30, radius: 1.8, delay: 0.6, burn: true, color: '#ff7a2f' },
+  ice_wall:       { name: 'Ice Wall',        cost: 30, cd: 12,  kind: 'wall', dur: 6, color: '#bff4ff' },
+  thunderclap:    { name: 'Thunderclap',     cost: 25, cd: 8,   kind: 'push', radius: 3, dmg: 14, push: 2.2, root: 0.6, color: '#fff26a' },
+  vine_lash:      { name: 'Vine Lash',       cost: 20, cd: 5,   kind: 'lash', range: 6, dmg: 14, pull: 1.2, root: 1.0, color: '#4cd94c' },
 };
 
 const SHOP = {
@@ -101,20 +130,26 @@ const SHOP = {
     { id: 'ring',  name: 'Spellpower Ring', desc: '+15% spell damage', price: 250, level: 3 },
   ] },
   elowen: { name: 'Sage Elowen', sign: 'SAGE', kind: 'sage', color: '#8fd4ff', x: 60, y: 64, items: [
+    { id: 'blink',          name: 'Blink',          desc: 'Teleport a short way',          price: 80,  level: 1 },
     { id: 'mend',           name: 'Mend',           desc: 'Heal 35 HP',                    price: 150, level: 2 },
     { id: 'stone_skin',     name: 'Stone Skin',     desc: 'Take half damage for 6s',       price: 180, level: 2 },
     { id: 'ember_dash',     name: 'Ember Dash',     desc: 'Dash forward, burning foes',    price: 200, level: 3 },
     { id: 'frost_shield',   name: 'Frost Shield',   desc: 'Absorb 40 damage for 6s',       price: 220, level: 3 },
     { id: 'chain_lightning',name: 'Chain Lightning',desc: 'Lightning jumps to 3 foes',     price: 240, level: 3 },
-    { id: 'vine_trap',      name: 'Vine Trap',      desc: 'Hidden snare that roots foes',  price: 260, level: 4 },
+    { id: 'life_drain',     name: 'Life Drain',     desc: 'Bolt that heals you',           price: 260, level: 3 },
+    { id: 'vine_trap',      name: 'Bramble Patch',  desc: 'Roots and burns foes who enter',price: 260, level: 4 },
+    { id: 'blizzard',       name: 'Blizzard',       desc: 'Snow zone that slows and chills',price: 340, level: 4 },
     { id: 'meteor',         name: 'Meteor',         desc: 'Huge splash blast',             price: 300, level: 4 },
     { id: 'gravity_well',   name: 'Gravity Well',   desc: 'Pulls and burns nearby foes',   price: 380, level: 5 },
     { id: 'nova',           name: 'Arcane Nova',    desc: 'Burst all foes nearby',         price: 400, level: 5 },
     { id: 'thunder_strike', name: 'Thunder Strike', desc: 'Delayed lightning, big damage', price: 450, level: 6 },
+    { id: 'earthquake',     name: 'Earthquake',     desc: 'Quake that roots everything near', price: 480, level: 6 },
   ] },
   varg: { name: 'Armorer Varg', sign: 'ARMORY', kind: 'armory', color: '#d9a05a', x: 46, y: 58, items: Object.keys(WEAPONS)
     .filter((id) => WEAPONS[id].price > 0)
     .map((id) => ({ id, name: WEAPONS[id].name, desc: WEAPONS[id].desc, price: WEAPONS[id].price, level: WEAPONS[id].level, weapon: true })) },
+  pip: { name: 'Milliner Pip', sign: 'MILLINERY', kind: 'milliner', color: '#e0a0ff', x: 74, y: 57, items: Object.keys(HATS)
+    .map((id) => ({ id, name: HATS[id].name, desc: HATS[id].desc, price: HATS[id].price, level: HATS[id].level, hat: true })) },
 };
 
 // ---------- HELPERS ----------
@@ -155,6 +190,7 @@ const CLEAR_AREAS = [
   { x1: 12, y1: 12, x2: 24, y2: 24 },   // frost boss arena
   { x1: 57, y1: 75, x2: 69, y2: 85 },   // Lira's camp
   { x1: 42, y1: 54, x2: 50, y2: 64 },   // Armorer Varg's stall
+  { x1: 70, y1: 53, x2: 78, y2: 61 },   // Milliner Pip's stall
 ];
 
 function buildMap() {
@@ -215,12 +251,16 @@ function buildMap() {
 const map = buildMap();
 const mapRows = map.map((r) => r.join(''));
 
+// Ice walls are tile barriers that block players and projectiles for a few seconds
+let barriers = [];
+let barrierKeys = new Set();
+
 function tileAt(x, y) {
   const tx = Math.floor(x), ty = Math.floor(y);
   if (tx < 0 || ty < 0 || tx >= MAP_W || ty >= MAP_H) return WATER;
   return map[ty][tx];
 }
-const blocked = (x, y) => SOLID.has(tileAt(x, y));
+const blocked = (x, y) => SOLID.has(tileAt(x, y)) || barrierKeys.has(Math.floor(x) + ',' + Math.floor(y));
 function canStand(x, y) {
   const r = 0.3;
   return !blocked(x - r, y - r) && !blocked(x + r, y - r) && !blocked(x - r, y + r) && !blocked(x + r, y + r);
@@ -268,7 +308,6 @@ function hashPw(pw, salt) {
   return crypto.scryptSync(pw, salt, 32).toString('hex');
 }
 
-// Looks are stored as small integers and clamped to the valid ranges
 function defaultLook(cls) {
   return { ...(CLASS_LOOK[cls] || CLASS_LOOK.pyromancer) };
 }
@@ -314,6 +353,7 @@ function handleAuth(ws, msg) {
 function serialize(p) {
   return {
     cls: p.cls, look: p.look, weapon: p.weapon, weapons: [...p.weapons],
+    hatItem: p.hatItem, hats: [...p.hats],
     lvl: p.lvl, xp: p.xp, gold: p.gold, kills: p.kills, deaths: p.deaths,
     bonusHp: p.bonusHp, bonusMp: p.bonusMp, power: p.power,
     owned: [...p.owned], loadout: p.loadout, quest: p.quest, questDone: p.questDone,
@@ -336,11 +376,14 @@ function restoreChar(p, c) {
   p.bonusMp = c.bonusMp || 0;
   p.power = c.power || 1;
   p.owned = new Set((c.owned || []).filter((id) => SPELLS[id] || id === 'ring'));
-  const lo = Array.isArray(c.loadout) && c.loadout.length === 3 ? c.loadout : ['blink', null, null];
-  p.loadout = lo.map((id, i) => (i === 0 ? 'blink' : (id && SPELLS[id] ? id : null)));
+  const lo = Array.isArray(c.loadout) && c.loadout.length === 3 ? c.loadout : [null, null, null];
+  p.loadout = [CLASSES[p.cls].sig, null, null];
+  for (let i = 1; i < 3; i++) p.loadout[i] = lo[i] && SPELLS[lo[i]] ? lo[i] : null;
   p.weapons = new Set((c.weapons || []).filter((id) => WEAPONS[id]));
   p.weapons.add(DEFAULT_WEAPON);
   p.weapon = p.weapons.has(c.weapon) ? c.weapon : DEFAULT_WEAPON;
+  p.hats = new Set((c.hats || []).filter((id) => HATS[id]));
+  p.hatItem = p.hats.has(c.hatItem) ? c.hatItem : null;
   p.quest = c.quest && QUESTS[c.quest.id] ? c.quest : null;
   p.questDone = c.questDone || [];
   p.slimeKills = c.slimeKills || 0;
@@ -358,6 +401,7 @@ function saveAllNow() {
 // ---------- STATE ----------
 const players = new Map();
 const slimes = [];
+const mobs = [];
 let projectiles = [];
 let traps = [];
 let pending = [];
@@ -366,11 +410,20 @@ let fxList = [];
 let events = [];
 let chatOut = [];
 let castList = [];
-let nextId = 1, projId = 1, trapId = 1, strikeId = 1, zoneId = 1;
+let nextId = 1, projId = 1, trapId = 1, strikeId = 1, zoneId = 1, wallId = 1, mobId = 1;
 
 for (let i = 0; i < SLIME_COUNT; i++) {
   const p = randomGrassTile();
   slimes.push({ id: i, x: p.x, y: p.y, hp: 30, mhp: 30, dir: 0, think: 0, nextHit: 0, respawnAt: 0 });
+}
+
+function spawnMob(type) {
+  const d = MOB_TYPES[type];
+  const spot = randomGrassTile();
+  return { id: 'm' + mobId++, type, x: spot.x, y: spot.y, hp: d.hp, mhp: d.hp, dir: 0, think: 0, nextHit: 0, nextShot: 0, respawnAt: 0 };
+}
+for (const type of Object.keys(MOB_COUNTS)) {
+  for (let i = 0; i < MOB_COUNTS[type]; i++) mobs.push(spawnMob(type));
 }
 
 const bosses = {};
@@ -387,12 +440,14 @@ function createPlayer(id, ws, name, cls) {
   return {
     id, ws, name, cls, key: null,
     look: defaultLook(cls), weapon: DEFAULT_WEAPON, weapons: new Set([DEFAULT_WEAPON]),
+    hatItem: null, hats: new Set(),
     x: SPAWN.x + 0.5, y: SPAWN.y + 0.5,
     xp: 0, lvl: 1, kills: 0, deaths: 0, gold: 60,
     hp: c.hp, mp: c.mp, mhp: c.hp, mmp: c.mp, bonusHp: 0, bonusMp: 0,
-    power: 1, owned: new Set(), loadout: ['blink', null, null],
+    power: 1, owned: new Set(), loadout: [c.sig, null, null],
     cd: { p: 0, k0: 0, k1: 0, k2: 0 },
     slowUntil: 0, rootUntil: 0, stoneUntil: 0, shieldHp: 0, shieldUntil: 0,
+    burnUntil: 0, burnBy: null, lastHurt: 0,
     dead: false, respawnAt: 0,
     quest: null, questDone: [], slimeKills: 0, bossKills: 0,
     input: { dx: 0, dy: 0 }, lastChat: 0,
@@ -536,7 +591,7 @@ function executeBoss(b, kind) {
         id: projId++, sp: d.vol, owner: null,
         x: b.x + c * 1.4, y: b.y + s * 1.4, vx: c * 4.2, vy: s * 4.2,
         life: 2.6, dmg: 12, color: frost ? '#8ff0ff' : '#ffb13b', size: 3,
-        splash: 0, slow: frost ? 1.5 : 0, root: 0,
+        splash: 0, slow: frost ? 1.5 : 0, root: 0, burn: false, leech: false,
       });
     }
   }
@@ -586,20 +641,93 @@ function updateBoss(b) {
   }
 }
 
+// ---------- MOBS (enemies) ----------
+function hitMob(m, dmg, attackerId) {
+  if (m.hp <= 0) return;
+  m.hp -= dmg;
+  if (m.hp <= 0) {
+    m.hp = 0;
+    const d = MOB_TYPES[m.type];
+    m.respawnAt = time() + d.respawn;
+    const k = attackerId ? players.get(attackerId) : null;
+    if (k) {
+      k.gold += d.gold;
+      gainXp(k, d.xp);
+      k.kills += 0;
+      saveChar(k);
+    }
+  }
+}
+
+function updateMobs() {
+  const t = time();
+  for (const m of mobs) {
+    const d = MOB_TYPES[m.type];
+    if (m.hp <= 0) {
+      if (t >= m.respawnAt) {
+        const spot = randomGrassTile();
+        m.x = spot.x; m.y = spot.y; m.hp = m.mhp;
+      }
+      continue;
+    }
+    m.think -= DT;
+    if (m.think <= 0) { m.think = 1 + rnd() * 2; m.dir = rnd() * Math.PI * 2; }
+
+    let target = null, best = d.aggro;
+    for (const p of players.values()) {
+      if (p.dead || inTown(p.x, p.y)) continue;
+      const dd = dist(p.x, p.y, m.x, m.y);
+      if (dd < best) { best = dd; target = p; }
+    }
+    let mx = Math.cos(m.dir), my = Math.sin(m.dir), speed = d.speed * 0.4;
+    if (d.ranged) {
+      if (target) {
+        if (best < 3) { mx = m.x - target.x; my = m.y - target.y; speed = d.speed; }
+        else { speed = 0; }
+        if (best <= d.ranged && t >= m.nextShot) {
+          m.nextShot = t + d.rate;
+          const sx = target.x - m.x, sy = target.y - m.y, sl = Math.hypot(sx, sy) || 1;
+          projectiles.push({
+            id: projId++, sp: 'wisp', owner: null,
+            x: m.x, y: m.y, vx: (sx / sl) * 4, vy: (sy / sl) * 4,
+            life: 1.6, dmg: d.dmg, color: '#b58cff', size: 3,
+            splash: 0, slow: 0, root: 0, burn: false, leech: false,
+          });
+        }
+      }
+    } else if (target) {
+      mx = target.x - m.x; my = target.y - m.y; speed = d.speed * 1.3;
+    }
+    const len = Math.hypot(mx, my) || 1;
+    const nx = m.x + (mx / len) * speed * DT;
+    const ny = m.y + (my / len) * speed * DT;
+    if (canStand(nx, m.y)) m.x = nx;
+    if (canStand(m.x, ny)) m.y = ny;
+
+    if (!d.ranged && target && best < 1.2 && t >= m.nextHit) {
+      m.nextHit = t + d.rate;
+      hurtPlayer(target, d.dmg, null);
+    }
+  }
+}
+
 // ---------- COMBAT ----------
 function hurtPlayer(t, amount, attackerId, opts = {}) {
   if (t.dead || inTown(t.x, t.y)) return;
   const now = time();
   if (now < t.stoneUntil) amount *= 0.5;
+  if (t.cls === 'cryomancer' && t.hp / t.mhp < 0.3) amount *= 0.75;
   if (t.shieldHp > 0 && now < t.shieldUntil) {
     const absorbed = Math.min(t.shieldHp, amount);
     t.shieldHp -= absorbed;
     amount -= absorbed;
     if (amount <= 0) return;
   }
+  t.lastHurt = now;
   t.hp -= amount;
   if (opts.slow) t.slowUntil = Math.max(t.slowUntil, now + opts.slow);
   if (opts.root) t.rootUntil = Math.max(t.rootUntil, now + opts.root);
+  if (opts.burn) { t.burnUntil = now + 3; t.burnBy = attackerId; }
   if (t.hp <= 0) killPlayer(t, attackerId);
 }
 
@@ -611,6 +739,7 @@ function killPlayer(v, killerId) {
   v.slowUntil = 0;
   v.rootUntil = 0;
   v.shieldHp = 0;
+  v.burnUntil = 0;
   const loot = Math.floor(v.gold * 0.5);
   v.gold -= loot;
   const k = players.get(killerId);
@@ -653,6 +782,9 @@ function damageArea(ownerId, x, y, radius, base, opts = {}) {
     if (s.hp > 0 && dist(s.x, s.y, x, y) <= radius) hitSlime(s, dmg, ownerId);
   }
   if (ownerId) {
+    for (const m of mobs) {
+      if (m.hp > 0 && dist(m.x, m.y, x, y) <= radius) hitMob(m, dmg, ownerId);
+    }
     for (const b of Object.values(bosses)) {
       if (b.alive && dist(b.x, b.y, x, y) <= radius + 1.1) hitBoss(b, dmg, ownerId);
     }
@@ -661,9 +793,15 @@ function damageArea(ownerId, x, y, radius, base, opts = {}) {
 }
 
 function detonate(pr, direct) {
-  const opts = { slow: pr.slow, root: pr.root, color: pr.color };
+  const opts = { slow: pr.slow, root: pr.root, color: pr.color, burn: pr.burn };
   if (pr.splash) damageArea(pr.owner, pr.x, pr.y, pr.splash, pr.dmg, opts);
-  else if (direct) damageArea(pr.owner, pr.x, pr.y, 0.7, pr.dmg, opts);
+  else if (direct) {
+    damageArea(pr.owner, pr.x, pr.y, 0.7, pr.dmg, opts);
+    if (pr.leech) {
+      const o = players.get(pr.owner);
+      if (o && !o.dead) o.hp = Math.min(o.mhp, o.hp + pr.dmg * 0.5);
+    }
+  }
   else fxList.push({ x: round(pr.x), y: round(pr.y), r: 0.3, color: pr.color });
 }
 
@@ -672,19 +810,23 @@ function equip(p, spellId) {
   else p.loadout[2] = spellId;
 }
 
-// The main attack uses the equipped weapon's damage, speed, cooldown, and color
+// The main attack uses the equipped weapon and the class passive
 function spellFor(p, spellId, key) {
   const base = SPELLS[spellId];
   if (key !== 'p' || base.kind !== 'bolt') return base;
   const w = WEAPONS[p.weapon] || WEAPONS[DEFAULT_WEAPON];
+  const cls = CLASSES[p.cls];
+  let cd = base.cd * w.cd;
+  if (cls.passive === 'storm_charge') cd *= 0.9;
   return {
     ...base,
     dmg: Math.round(base.dmg * w.dmg),
-    cd: round(base.cd * w.cd),
+    cd: round(cd),
     speed: base.speed * w.speed,
     color: w.color || base.color,
     slow: w.slow || base.slow || 0,
     root: w.root || base.root || 0,
+    burn: cls.passive === 'burn',
   };
 }
 
@@ -704,7 +846,7 @@ function cast(p, slot, ax, ay) {
   const s = spellFor(p, spellId, key);
   if (p.cd[key] > 0) return;
   if (p.mp < s.cost) return notify(p, 'Not enough mana');
-  const harmful = ['bolt', 'nova', 'dash', 'trap', 'strike', 'chain', 'zone'].includes(s.kind);
+  const harmful = ['bolt', 'nova', 'dash', 'zone', 'strike', 'chain', 'wall', 'push', 'lash'].includes(s.kind);
   if (harmful && inTown(p.x, p.y)) return notify(p, 'No fighting inside the town hall');
 
   p.mp -= s.cost;
@@ -724,6 +866,7 @@ function cast(p, slot, ax, ay) {
       vx: dx * s.speed, vy: dy * s.speed, life: s.life,
       dmg: s.dmg, color: s.color, size: s.size || 3,
       splash: s.splash || 0, slow: s.slow || 0, root: s.root || 0,
+      burn: !!s.burn, leech: !!s.leech,
     });
   } else if (s.kind === 'nova') {
     damageArea(p.id, p.x, p.y, s.radius, s.dmg, { color: s.color });
@@ -756,18 +899,21 @@ function cast(p, slot, ax, ay) {
         if (t.id === p.id || hit.has(t.id) || t.dead) continue;
         if (dist(t.x, t.y, tx, ty) < 0.8) {
           hit.add(t.id);
-          hurtPlayer(t, Math.round(s.dmg * p.power), p.id, {});
+          hurtPlayer(t, Math.round(s.dmg * p.power), p.id, { burn: true });
         }
       }
     }
     p.x = nx;
     p.y = ny;
-  } else if (s.kind === 'trap') {
+  } else if (s.kind === 'zone') {
+    // zones: bramble patches, blizzards, and gravity wells
     const reach = Math.min(len, 6);
-    traps.push({
-      id: trapId++, owner: p.id,
+    zones.push({
+      id: zoneId++, owner: p.id, style: s.style,
       x: p.x + dx * reach, y: p.y + dy * reach,
-      life: s.life, r: s.radius, dmg: s.dmg, root: s.root, c: s.color,
+      r: s.radius, until: time() + s.dur, dps: s.dps,
+      pull: s.pull || 0, slow: s.slow || 0, root: s.root || 0,
+      burn: s.style === 'bramble', color: s.color,
     });
   } else if (s.kind === 'strike') {
     const reach = Math.min(len, 8);
@@ -775,6 +921,7 @@ function cast(p, slot, ax, ay) {
       id: strikeId++, owner: p.id,
       x: p.x + dx * reach, y: p.y + dy * reach,
       at: time() + s.delay, total: s.delay, r: s.radius, dmg: s.dmg, c: s.color,
+      root: s.root || 0, burn: !!s.burn,
     });
   } else if (s.kind === 'chain') {
     const cands = [...players.values()]
@@ -783,13 +930,51 @@ function cast(p, slot, ax, ay) {
       .slice(0, s.max);
     targets = cands.map((t) => ({ x: round(t.x), y: round(t.y) }));
     for (const t of cands) hurtPlayer(t, Math.round(s.dmg * p.power), p.id, {});
-  } else if (s.kind === 'zone') {
-    const reach = Math.min(len, 6);
-    zones.push({
-      id: zoneId++, owner: p.id,
-      x: p.x + dx * reach, y: p.y + dy * reach,
-      r: s.radius, until: time() + s.dur, dps: s.dps, pull: s.pull, color: s.color,
-    });
+  } else if (s.kind === 'wall') {
+    // ice wall: five ice blocks across the aim direction
+    const reach = Math.min(len, 4);
+    const cx = p.x + dx * reach, cy = p.y + dy * reach;
+    const perpX = -dy, perpY = dx;
+    for (let i = -2; i <= 2; i++) {
+      const tx = Math.floor(cx + perpX * i), ty = Math.floor(cy + perpY * i);
+      if (tx < 0 || ty < 0 || tx >= MAP_W || ty >= MAP_H) continue;
+      if (SOLID.has(map[ty][tx]) || inTown(tx + 0.5, ty + 0.5)) continue;
+      barriers.push({ id: wallId++, tx, ty, until: time() + s.dur });
+    }
+    barrierKeys = new Set(barriers.map((b) => b.tx + ',' + b.ty));
+  } else if (s.kind === 'push') {
+    damageArea(p.id, p.x, p.y, s.radius, s.dmg, { root: s.root, color: s.color });
+    for (const t of players.values()) {
+      if (t.id === p.id || t.dead || inTown(t.x, t.y)) continue;
+      const d0 = dist(t.x, t.y, p.x, p.y);
+      if (d0 > s.radius) continue;
+      const ux = (t.x - p.x) / (d0 || 1), uy = (t.y - p.y) / (d0 || 1);
+      for (let k = 0; k < Math.round(s.push / 0.25); k++) {
+        const nx = t.x + ux * 0.25, ny = t.y + uy * 0.25;
+        if (canStand(nx, t.y)) t.x = nx;
+        if (canStand(t.x, ny)) t.y = ny;
+      }
+    }
+  } else if (s.kind === 'lash') {
+    // vine lash: hooks the first foe along the line and pulls them to you
+    let hitP = null;
+    for (let d = 0.5; d <= s.range && !hitP; d += 0.25) {
+      const tx = p.x + dx * d, ty = p.y + dy * d;
+      if (blocked(tx, ty)) break;
+      for (const t of players.values()) {
+        if (t.id !== p.id && !t.dead && !inTown(t.x, t.y) && dist(t.x, t.y, tx, ty) < 0.7) { hitP = t; break; }
+      }
+    }
+    if (hitP) {
+      targets = [{ x: round(hitP.x), y: round(hitP.y) }];
+      hurtPlayer(hitP, Math.round(s.dmg * p.power), p.id, { root: s.root });
+      for (let k = 0; k < 10 && dist(hitP.x, hitP.y, p.x, p.y) > 1.2; k++) {
+        const ddx = p.x - hitP.x, ddy = p.y - hitP.y, l = Math.hypot(ddx, ddy) || 1;
+        const nx = hitP.x + (ddx / l) * 0.4, ny = hitP.y + (ddy / l) * 0.4;
+        if (canStand(nx, hitP.y)) hitP.x = nx;
+        if (canStand(hitP.x, ny)) hitP.y = ny;
+      }
+    }
   }
 
   castList.push({
@@ -837,6 +1022,17 @@ function buy(p, itemId) {
     return;
   }
 
+  if (item.hat) {
+    if (p.hats.has(item.id)) return notify(p, 'You already own that hat. Wear it below.');
+    if (p.gold < item.price) return notify(p, 'Not enough gold');
+    p.gold -= item.price;
+    p.hats.add(item.id);
+    p.hatItem = item.id;
+    notify(p, `Bought and wearing the ${item.name}`);
+    saveChar(p);
+    return;
+  }
+
   if (!item.repeat && p.owned.has(item.id)) return notify(p, 'You already have that');
   if (p.gold < item.price) return notify(p, 'Not enough gold');
 
@@ -872,6 +1068,15 @@ function equipWeapon(p, id) {
   saveChar(p);
 }
 
+function equipHat(p, id) {
+  if (p.dead) return;
+  if (!nearShop(p, 'pip')) return notify(p, 'Visit Milliner Pip to change hats');
+  if (id === null) { p.hatItem = null; notify(p, 'Hat taken off'); }
+  else if (p.hats.has(id)) { p.hatItem = id; notify(p, `Wearing the ${HATS[id].name}`); }
+  else return;
+  saveChar(p);
+}
+
 // ---------- SIMULATION ----------
 function updatePlayers() {
   const t = time();
@@ -888,6 +1093,8 @@ function updatePlayers() {
       continue;
     }
     p.mp = Math.min(p.mmp, p.mp + 5 * DT);
+    if (t < p.burnUntil) hurtPlayer(p, 4 * DT, p.burnBy, {});
+    if (p.cls === 'druid' && t - p.lastHurt > 5 && p.hp < p.mhp) p.hp = Math.min(p.mhp, p.hp + 2 * DT);
     if (t < p.rootUntil) continue;
     let speed = CLASSES[p.cls].speed;
     if (t < p.slowUntil) speed *= 0.5;
@@ -956,8 +1163,9 @@ function updateProjectiles() {
         (t) => t.id !== pr.owner && !t.dead && dist(t.x, t.y, pr.x, pr.y) < 0.6
       );
       const hitSlime = slimes.some((s) => s.hp > 0 && dist(s.x, s.y, pr.x, pr.y) < 0.6);
+      const hitMobNow = mobs.some((m) => m.hp > 0 && dist(m.x, m.y, pr.x, pr.y) < 0.6);
       const hitBossNow = pr.owner && Object.values(bosses).some((b) => b.alive && dist(b.x, b.y, pr.x, pr.y) < 1.3);
-      if (hitPlayer || hitSlime || hitBossNow) {
+      if (hitPlayer || hitSlime || hitMobNow || hitBossNow) {
         detonate(pr, true);
         done = true;
       }
@@ -971,7 +1179,7 @@ function updateStrikes() {
   const t = time();
   pending = pending.filter((s) => {
     if (t < s.at) return true;
-    damageArea(s.owner, s.x, s.y, s.r, s.dmg, { color: s.c });
+    damageArea(s.owner, s.x, s.y, s.r, s.dmg, { color: s.c, root: s.root, burn: s.burn });
     return false;
   });
 }
@@ -1000,15 +1208,21 @@ function updateZones() {
       if (p.dead || inTown(p.x, p.y) || p.id === z.owner) continue;
       const d = dist(p.x, p.y, z.x, z.y);
       if (d > z.r) continue;
-      if (d > 0.2) {
+      if (z.pull && d > 0.2) {
         const nx = p.x + ((z.x - p.x) / d) * z.pull * DT;
         const ny = p.y + ((z.y - p.y) / d) * z.pull * DT;
         if (canStand(nx, p.y)) p.x = nx;
         if (canStand(p.x, ny)) p.y = ny;
       }
-      hurtPlayer(p, z.dps * DT, z.owner, {});
+      hurtPlayer(p, z.dps * DT, z.owner, { slow: z.slow || 0, root: z.root || 0, burn: !!z.burn });
     }
   }
+}
+
+function updateBarriers() {
+  const t = time();
+  barriers = barriers.filter((b) => t < b.until);
+  barrierKeys = new Set(barriers.map((b) => b.tx + ',' + b.ty));
 }
 
 function checkVisits() {
@@ -1022,9 +1236,10 @@ function publicInfo(p) {
   const t = time();
   return {
     id: p.id, name: p.name, cls: p.cls, lvl: p.lvl, kills: p.kills,
-    look: p.look, weapon: p.weapon,
+    look: p.look, weapon: p.weapon, hat: p.hatItem,
     x: round(p.x), y: round(p.y), hp: Math.ceil(p.hp), mhp: p.mhp, dead: p.dead,
     slowed: t < p.slowUntil, rooted: t < p.rootUntil, stone: t < p.stoneUntil,
+    burning: t < p.burnUntil,
     shield: t < p.shieldUntil ? Math.ceil(p.shieldHp) : 0,
   };
 }
@@ -1036,7 +1251,8 @@ function selfInfo(p) {
     need: p.lvl >= MAX_LEVEL ? 0 : p.lvl * 100,
     gold: p.gold, power: round(p.power),
     owned: [...p.owned], loadout: p.loadout, cd: p.cd,
-    weapons: [...p.weapons],
+    weapons: [...p.weapons], hats: [...p.hats],
+    passive: PASSIVE_TEXT[CLASSES[p.cls].passive], sig: CLASSES[p.cls].sig,
     respawnIn: Math.max(0, round(p.respawnAt - time())),
     quest: questInfo(p), questDone: p.questDone,
   };
@@ -1055,14 +1271,16 @@ function broadcast() {
   const list = [...players.values()].map(publicInfo);
   const proj = projectiles.map((p) => ({ id: p.id, sp: p.sp, x: round(p.x), y: round(p.y), c: p.color, s: p.size }));
   const sl = slimes.filter((s) => s.hp > 0).map((s) => ({ id: s.id, x: round(s.x), y: round(s.y), hp: s.hp, mhp: s.mhp }));
+  const ml = mobs.filter((m) => m.hp > 0).map((m) => ({ id: m.id, type: m.type, x: round(m.x), y: round(m.y), hp: m.hp, mhp: m.mhp }));
   const pend = pending.map((s) => ({ id: s.id, x: round(s.x), y: round(s.y), left: round(Math.max(0, s.at - t)), total: s.total, r: s.r, c: s.c }));
   const tr = traps.map((x) => ({ id: x.id, x: round(x.x), y: round(x.y), life: round(x.life), r: x.r, c: x.c }));
-  const zn = zones.map((z) => ({ id: z.id, x: round(z.x), y: round(z.y), r: z.r, left: round(z.until - t), c: z.color }));
+  const zn = zones.map((z) => ({ id: z.id, x: round(z.x), y: round(z.y), r: z.r, left: round(z.until - t), c: z.color, style: z.style }));
+  const bar = barriers.map((b) => ({ id: b.id, x: b.tx, y: b.ty, left: round(b.until - t) }));
   const bl = Object.values(bosses).filter((b) => b.alive).map(bossInfo);
   for (const p of players.values()) {
     send(p.ws, {
-      t: 's', me: selfInfo(p), players: list, proj, slimes: sl, bosses: bl,
-      pend, traps: tr, zones: zn, fx: fxList, ev: events, ch: chatOut, casts: castList,
+      t: 's', me: selfInfo(p), players: list, proj, slimes: sl, mobs: ml, bosses: bl,
+      pend, traps: tr, zones: zn, barriers: bar, fx: fxList, ev: events, ch: chatOut, casts: castList,
     });
   }
   fxList = [];
@@ -1074,7 +1292,9 @@ function broadcast() {
 function tick() {
   updatePlayers();
   updateSlimes();
+  updateMobs();
   for (const b of Object.values(bosses)) updateBoss(b);
+  updateBarriers();
   updateProjectiles();
   updateStrikes();
   updateTraps();
@@ -1095,7 +1315,6 @@ function joinGame(ws, msg) {
   const p = createPlayer(id, ws, acc.name, cls);
   p.key = ws.userKey;
   if (acc.char) restoreChar(p, acc.char);
-  // a look sent from the main menu replaces the saved one
   p.look = cleanLook(msg.look || (acc.char && acc.char.look), cls);
   recalc(p);
   ws.player = p;
@@ -1104,7 +1323,7 @@ function joinGame(ws, msg) {
   saveChar(p);
   send(ws, {
     t: 'welcome', id, map: mapRows, mapW: MAP_W, mapH: MAP_H,
-    town: TOWN, shops: SHOP, spells: SPELLS, classes: CLASSES, lira: LIRA, weapons: WEAPONS,
+    town: TOWN, shops: SHOP, spells: SPELLS, classes: CLASSES, lira: LIRA, weapons: WEAPONS, hats: HATS,
     bosses: Object.fromEntries(BOSS_KEYS.map((k) => [k, { name: BOSSES[k].name, color: BOSSES[k].color, mhp: BOSSES[k].hp }])),
   });
   events.push(`${acc.name} the ${CLASSES[cls].name} entered the realm`);
@@ -1161,6 +1380,9 @@ wss.on('connection', (ws) => {
         break;
       case 'weapon':
         equipWeapon(p, String(msg.item));
+        break;
+      case 'hat':
+        equipHat(p, msg.item === null ? null : String(msg.item));
         break;
       case 'quest':
         questCmd(p, String(msg.action));
