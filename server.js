@@ -33,6 +33,11 @@ const MOB_TYPES = {
 };
 const MOB_COUNTS = { golem: 6, wisp: 8 };
 
+// Pirate ships sail the open sea and fire cannons at player ships
+const PIRATE = { name: 'Pirate Sloop', hp: 120, speed: 1.6, dmg: 12, rate: 2.2, aggro: 9, range: 7, respawn: 30, dub: 25, gold: 40, xp: 50 };
+const PIRATE_COUNT = 6;
+const CHEST_COUNT = 5;
+
 const QUESTS = {
   frost_bounty: {
     name: 'The Frost Bounty',
@@ -46,7 +51,7 @@ const QUESTS = {
 };
 
 // tile codes
-const GRASS = 0, TREE = 1, WATER = 2, COBBLE = 3, WALL = 4, SAND = 5, FLOWER = 6, ROCK = 7, ROAD = 8, TALL = 9;
+const GRASS = 0, TREE = 1, WATER = 2, COBBLE = 3, WALL = 4, SAND = 5, FLOWER = 6, ROCK = 7, ROAD = 8, TALL = 9, DOCK = 10;
 const SOLID = new Set([TREE, WATER, WALL, ROCK]);
 const GRASS_LIKE = new Set([GRASS, FLOWER, TALL]);
 
@@ -80,6 +85,10 @@ const WEAPONS = {
   rod_storm:        { name: 'Storm Rod', desc: 'Casts 30% faster', price: 300, level: 4, dmg: 0.9, cd: 0.7, speed: 1.3, color: '#fff26a' },
   staff_thorn:      { name: 'Thornwood Staff', desc: 'Roots foes you hit', price: 340, level: 5, dmg: 1.1, cd: 1, speed: 1, color: '#7cff6a', root: 1 },
   staff_star:       { name: 'Starlight Staff', desc: 'Huge damage, slower casts', price: 700, level: 7, dmg: 1.6, cd: 1.2, speed: 1.2, color: '#c58bff' },
+  // boss battle weapons, bought with doubloons; they hit bosses much harder
+  wand_warden:      { name: 'Warden Ember Wand', desc: 'Forged from an Ember Warden core. Strong vs bosses', price: 40, cur: 'doubloons', level: 5, dmg: 1.3, cd: 1, speed: 1.1, color: '#ff3b1f', boss: 1.6 },
+  rod_colossus:     { name: 'Colossus Frost Rod', desc: 'Cold from the frozen north. Slows and hits bosses', price: 60, cur: 'doubloons', level: 6, dmg: 1.2, cd: 0.85, speed: 1.2, color: '#8ff0ff', slow: 1.5, boss: 1.6 },
+  trident_tide:     { name: 'Tidecaller Trident', desc: 'Sea-forged. Double damage vs bosses', price: 120, cur: 'doubloons', level: 8, dmg: 1.5, cd: 1, speed: 1.1, color: '#4fd8ff', boss: 2 },
 };
 const DEFAULT_WEAPON = 'staff_apprentice';
 
@@ -119,6 +128,13 @@ const SPELLS = {
   vine_lash:      { name: 'Vine Lash',       cost: 20, cd: 5,   kind: 'lash', range: 6, dmg: 14, pull: 1.2, root: 1.0, color: '#4cd94c' },
 };
 
+// Ships are bought with doubloons, the new currency earned at sea and from bosses
+const SHIPS = {
+  rowboat: { name: 'Rowboat', desc: 'Small and quick, one cannon', price: 60, level: 1, hp: 90, speed: 3.2, guns: 1, dmg: 12, cd: 0.9, cur: 'doubloons' },
+  sloop:   { name: 'Sloop', desc: 'Two cannons and a sturdy hull', price: 220, level: 3, hp: 180, speed: 3.5, guns: 2, dmg: 14, cd: 1.0, cur: 'doubloons' },
+  galleon: { name: 'Galleon', desc: 'Three cannons, the biggest hull', price: 650, level: 6, hp: 320, speed: 2.7, guns: 3, dmg: 16, cd: 1.3, cur: 'doubloons' },
+};
+
 const SHOP = {
   mira: { name: 'Alchemist Mira', sign: 'ALCHEMY', kind: 'alchemy', color: '#ff9ad5', x: 56, y: 57, items: [
     { id: 'potion_hp', name: 'Health Potion', desc: 'Restore 50 HP', price: 25, repeat: true },
@@ -147,9 +163,13 @@ const SHOP = {
   ] },
   varg: { name: 'Armorer Varg', sign: 'ARMORY', kind: 'armory', color: '#d9a05a', x: 46, y: 58, items: Object.keys(WEAPONS)
     .filter((id) => WEAPONS[id].price > 0)
-    .map((id) => ({ id, name: WEAPONS[id].name, desc: WEAPONS[id].desc, price: WEAPONS[id].price, level: WEAPONS[id].level, weapon: true })) },
+    .map((id) => ({ id, name: WEAPONS[id].name, desc: WEAPONS[id].desc, price: WEAPONS[id].price, level: WEAPONS[id].level, weapon: true, cur: WEAPONS[id].cur })) },
   pip: { name: 'Milliner Pip', sign: 'MILLINERY', kind: 'milliner', color: '#e0a0ff', x: 74, y: 57, items: Object.keys(HATS)
     .map((id) => ({ id, name: HATS[id].name, desc: HATS[id].desc, price: HATS[id].price, level: HATS[id].level, hat: true })) },
+  harbor: { name: 'Harbormaster Dorn', sign: 'HARBOR', kind: 'harbor', color: '#3fa6c9', x: 82, y: 85, items: [
+    ...Object.keys(SHIPS).map((id) => ({ id, name: SHIPS[id].name, desc: SHIPS[id].desc, price: SHIPS[id].price, level: SHIPS[id].level, ship: true, cur: 'doubloons' })),
+    { id: 'patch', name: 'Patch Kit', desc: 'Repair your docked ship by 60 HP', price: 12, cur: 'doubloons', repeat: true, repair: 60 },
+  ] },
 };
 
 // ---------- HELPERS ----------
@@ -185,12 +205,27 @@ const ROADS = [
   { x: 52, y: 60, dx: -1, dy: 0, len: 22 },
   { x: 68, y: 60, dx: 1, dy: 0, len: 22 },
 ];
+// The port sits on the sea's north-west shore; the pier runs out over the water
+const HARBOR = {
+  shop: 'harbor',
+  pier: { x1: 86, x2: 97, y: 88 },
+  base: { x: 86.5, y: 88.5 },
+  launch: { x: 98.5, y: 88.5 },
+};
+// The open sea fills the south-east corner with a wobbly coastline
+function inSea(x, y) {
+  const ex = 92 + Math.round((valueNoise(y * 0.18, 3.3, 5) - 0.5) * 5);
+  const ey = 84 + Math.round((valueNoise(x * 0.18, 8.1, 6) - 0.5) * 5);
+  return x >= ex && y >= ey;
+}
+
 const CLEAR_AREAS = [
   { x1: 97, y1: 56, x2: 112, y2: 69 },  // ember boss arena
   { x1: 12, y1: 12, x2: 24, y2: 24 },   // frost boss arena
   { x1: 57, y1: 75, x2: 69, y2: 85 },   // Lira's camp
   { x1: 42, y1: 54, x2: 50, y2: 64 },   // Armorer Varg's stall
   { x1: 70, y1: 53, x2: 78, y2: 61 },   // Milliner Pip's stall
+  { x1: 78, y1: 80, x2: 89, y2: 92 },   // the harbour
 ];
 
 function buildMap() {
@@ -238,6 +273,15 @@ function buildMap() {
       }
     }
   }
+  // the open sea, then the pier laid across its shore
+  for (let y = 2; y < MAP_H - 2; y++) {
+    for (let x = 2; x < MAP_W - 2; x++) {
+      if (inSea(x, y)) map[y][x] = WATER;
+    }
+  }
+  for (let x = HARBOR.pier.x1; x <= HARBOR.pier.x2; x++) {
+    for (let y = HARBOR.pier.y; y <= HARBOR.pier.y + 1; y++) map[y][x] = DOCK;
+  }
   for (let y = TOWN.y1; y <= TOWN.y2; y++) {
     for (let x = TOWN.x1; x <= TOWN.x2; x++) {
       const border = x === TOWN.x1 || x === TOWN.x2 || y === TOWN.y1 || y === TOWN.y2;
@@ -249,7 +293,7 @@ function buildMap() {
 }
 
 const map = buildMap();
-const mapRows = map.map((r) => r.join(''));
+const mapRows = map.map((r) => r.map((v) => String.fromCharCode(48 + v)).join(''));
 
 // Ice walls are tile barriers that block players and projectiles for a few seconds
 let barriers = [];
@@ -354,11 +398,12 @@ function serialize(p) {
   return {
     cls: p.cls, look: p.look, weapon: p.weapon, weapons: [...p.weapons],
     hatItem: p.hatItem, hats: [...p.hats],
+    doubloons: p.doubloons, ships: [...p.ships], shipType: p.shipType, shipHp: p.shipHp,
     lvl: p.lvl, xp: p.xp, gold: p.gold, kills: p.kills, deaths: p.deaths,
     bonusHp: p.bonusHp, bonusMp: p.bonusMp, power: p.power,
     owned: [...p.owned], loadout: p.loadout, quest: p.quest, questDone: p.questDone,
     slimeKills: p.slimeKills, bossKills: p.bossKills,
-    x: round(p.x), y: round(p.y),
+    x: p.sailing ? HARBOR.base.x : round(p.x), y: p.sailing ? HARBOR.base.y : round(p.y),
   };
 }
 function saveChar(p) {
@@ -384,6 +429,11 @@ function restoreChar(p, c) {
   p.weapon = p.weapons.has(c.weapon) ? c.weapon : DEFAULT_WEAPON;
   p.hats = new Set((c.hats || []).filter((id) => HATS[id]));
   p.hatItem = p.hats.has(c.hatItem) ? c.hatItem : null;
+  p.doubloons = typeof c.doubloons === 'number' ? c.doubloons : 0;
+  p.ships = new Set((c.ships || []).filter((id) => SHIPS[id]));
+  p.shipType = p.ships.has(c.shipType) ? c.shipType : null;
+  p.shipHp = p.shipType ? (typeof c.shipHp === 'number' ? Math.min(c.shipHp, SHIPS[p.shipType].hp) : SHIPS[p.shipType].hp) : 0;
+  p.sailing = false;
   p.quest = c.quest && QUESTS[c.quest.id] ? c.quest : null;
   p.questDone = c.questDone || [];
   p.slimeKills = c.slimeKills || 0;
@@ -403,6 +453,8 @@ const players = new Map();
 const slimes = [];
 const mobs = [];
 let projectiles = [];
+let cannonballs = [];
+let ballId = 1;
 let traps = [];
 let pending = [];
 let zones = [];
@@ -426,6 +478,17 @@ for (const type of Object.keys(MOB_COUNTS)) {
   for (let i = 0; i < MOB_COUNTS[type]; i++) mobs.push(spawnMob(type));
 }
 
+const pirates = [];
+for (let i = 0; i < PIRATE_COUNT; i++) {
+  const s = randomSeaTile();
+  pirates.push({ id: 'pi' + i, x: s.x, y: s.y, hp: PIRATE.hp, mhp: PIRATE.hp, home: { x: s.x, y: s.y }, wander: { x: s.x, y: s.y }, think: 0, nextShot: 0, respawnAt: 0 });
+}
+const chests = [];
+for (let i = 0; i < CHEST_COUNT; i++) {
+  const s = randomSeaTile();
+  chests.push({ id: i, x: s.x, y: s.y, on: true, respawnAt: 0 });
+}
+
 const bosses = {};
 for (const key of BOSS_KEYS) {
   const d = BOSSES[key];
@@ -441,11 +504,12 @@ function createPlayer(id, ws, name, cls) {
     id, ws, name, cls, key: null,
     look: defaultLook(cls), weapon: DEFAULT_WEAPON, weapons: new Set([DEFAULT_WEAPON]),
     hatItem: null, hats: new Set(),
+    doubloons: 0, ships: new Set(), shipType: null, shipHp: 0, sailing: false,
     x: SPAWN.x + 0.5, y: SPAWN.y + 0.5,
     xp: 0, lvl: 1, kills: 0, deaths: 0, gold: 60,
     hp: c.hp, mp: c.mp, mhp: c.hp, mmp: c.mp, bonusHp: 0, bonusMp: 0,
     power: 1, owned: new Set(), loadout: [c.sig, null, null],
-    cd: { p: 0, k0: 0, k1: 0, k2: 0 },
+    cd: { p: 0, k0: 0, k1: 0, k2: 0, cannon: 0 },
     slowUntil: 0, rootUntil: 0, stoneUntil: 0, shieldHp: 0, shieldUntil: 0,
     burnUntil: 0, burnBy: null, lastHurt: 0,
     dead: false, respawnAt: 0,
@@ -558,6 +622,7 @@ function bossDied(b) {
     if (!p) continue;
     const share = dmg / total;
     p.gold += Math.floor(100 + 300 * share);
+    p.doubloons += Math.floor(15 + 35 * share);
     gainXp(p, Math.floor(60 + 120 * share));
     p.bossKills++;
     names.push(p.name);
@@ -714,6 +779,7 @@ function updateMobs() {
 // ---------- COMBAT ----------
 function hurtPlayer(t, amount, attackerId, opts = {}) {
   if (t.dead || inTown(t.x, t.y)) return;
+  if (t.sailing) return damageShip(t, amount, attackerId);
   const now = time();
   if (now < t.stoneUntil) amount *= 0.5;
   if (t.cls === 'cryomancer' && t.hp / t.mhp < 0.3) amount *= 0.75;
@@ -786,14 +852,14 @@ function damageArea(ownerId, x, y, radius, base, opts = {}) {
       if (m.hp > 0 && dist(m.x, m.y, x, y) <= radius) hitMob(m, dmg, ownerId);
     }
     for (const b of Object.values(bosses)) {
-      if (b.alive && dist(b.x, b.y, x, y) <= radius + 1.1) hitBoss(b, dmg, ownerId);
+      if (b.alive && dist(b.x, b.y, x, y) <= radius + 1.1) hitBoss(b, Math.round(dmg * (opts.boss || 1)), ownerId);
     }
   }
   fxList.push({ x: round(x), y: round(y), r: radius, color: opts.color || '#ffffff' });
 }
 
 function detonate(pr, direct) {
-  const opts = { slow: pr.slow, root: pr.root, color: pr.color, burn: pr.burn };
+  const opts = { slow: pr.slow, root: pr.root, color: pr.color, burn: pr.burn, boss: pr.boss || 1 };
   if (pr.splash) damageArea(pr.owner, pr.x, pr.y, pr.splash, pr.dmg, opts);
   else if (direct) {
     damageArea(pr.owner, pr.x, pr.y, 0.7, pr.dmg, opts);
@@ -827,11 +893,13 @@ function spellFor(p, spellId, key) {
     slow: w.slow || base.slow || 0,
     root: w.root || base.root || 0,
     burn: cls.passive === 'burn',
+    boss: w.boss || 1,
   };
 }
 
 function cast(p, slot, ax, ay) {
   if (p.dead) return;
+  if (p.sailing) return fireCannons(p, slot, ax, ay);
   let spellId, key;
   if (slot === 'primary') {
     spellId = CLASSES[p.cls].primary;
@@ -866,7 +934,7 @@ function cast(p, slot, ax, ay) {
       vx: dx * s.speed, vy: dy * s.speed, life: s.life,
       dmg: s.dmg, color: s.color, size: s.size || 3,
       splash: s.splash || 0, slow: s.slow || 0, root: s.root || 0,
-      burn: !!s.burn, leech: !!s.leech,
+      burn: !!s.burn, leech: !!s.leech, boss: s.boss || 1,
     });
   } else if (s.kind === 'nova') {
     damageArea(p.id, p.x, p.y, s.radius, s.dmg, { color: s.color });
@@ -1010,11 +1078,14 @@ function buy(p, itemId) {
   if (!item) return;
   if (!nearShop(p, shopKey)) return notify(p, 'Walk closer to the shopkeeper');
   if (item.level && p.lvl < item.level) return notify(p, `Requires level ${item.level}`);
+  if (item.ship) return buyShip(p, item);
+  if (item.repair) return repairShip(p, item);
 
   if (item.weapon) {
     if (p.weapons.has(item.id)) return notify(p, 'You already own that weapon. Equip it below.');
-    if (p.gold < item.price) return notify(p, 'Not enough gold');
-    p.gold -= item.price;
+    const cur = item.cur || 'gold';
+    if (p[cur] < item.price) return notify(p, cur === 'gold' ? 'Not enough gold' : 'Not enough doubloons');
+    p[cur] -= item.price;
     p.weapons.add(item.id);
     p.weapon = item.id;
     notify(p, `Purchased and equipped ${item.name}`);
@@ -1078,6 +1149,231 @@ function equipHat(p, id) {
 }
 
 // ---------- SIMULATION ----------
+// ---------- SHIPS AND THE SEA ----------
+// A ship may only sail on open water, so it cannot slip onto the pier or the land
+function shipCanStand(x, y) {
+  const r = 0.4;
+  if (x - r < 1 || y - r < 1 || x + r > MAP_W - 1 || y + r > MAP_H - 1) return false;
+  for (const [cx, cy] of [[x - r, y - r], [x + r, y - r], [x - r, y + r], [x + r, y + r]]) {
+    if (tileAt(cx, cy) !== WATER) return false;
+  }
+  return true;
+}
+function nearPier(x, y, max) {
+  const cx = Math.floor(x), cy = Math.floor(y);
+  for (let dy = -max; dy <= max; dy++) {
+    for (let dx = -max; dx <= max; dx++) {
+      if (tileAt(cx + dx, cy + dy) === DOCK) return true;
+    }
+  }
+  return false;
+}
+function randomSeaTile() {
+  for (let i = 0; i < 3000; i++) {
+    const x = 96 + Math.floor(rnd() * 20), y = 86 + Math.floor(rnd() * 24);
+    if (tileAt(x + 0.5, y + 0.5) === WATER) return { x: x + 0.5, y: y + 0.5 };
+  }
+  return { x: 100.5, y: 100.5 };
+}
+
+function buyShip(p, item) {
+  if (p.ships.has(item.id)) return notify(p, 'You already own that ship. Press SAIL to set out.');
+  if (p.doubloons < item.price) return notify(p, 'Not enough doubloons');
+  p.doubloons -= item.price;
+  p.ships.add(item.id);
+  p.shipType = item.id;
+  p.shipHp = SHIPS[item.id].hp;
+  notify(p, `Bought the ${item.name}. Press SAIL to set out.`);
+  saveChar(p);
+}
+function repairShip(p, item) {
+  if (!p.shipType) return notify(p, 'You need a ship before you need a repair kit');
+  if (p.sailing) return notify(p, 'Dock first, then repair your ship');
+  const mhp = SHIPS[p.shipType].hp;
+  if (p.shipHp >= mhp) return notify(p, 'Your ship is already in good shape');
+  if (p.doubloons < item.price) return notify(p, 'Not enough doubloons');
+  p.doubloons -= item.price;
+  p.shipHp = Math.min(mhp, p.shipHp + item.repair);
+  notify(p, `Patched the hull: ${p.shipHp}/${mhp} HP`);
+  saveChar(p);
+}
+function sailCmd(p, id) {
+  if (p.dead) return;
+  if (p.sailing) return notify(p, 'You are already at sea');
+  if (!nearShop(p, HARBOR.shop)) return notify(p, 'Visit Harbormaster Dorn at the port to set sail');
+  const ship = SHIPS[id];
+  if (!ship || !p.ships.has(id)) return notify(p, 'You do not own that ship');
+  if (p.shipType !== id) { p.shipType = id; p.shipHp = ship.hp; }
+  p.sailing = true;
+  p.x = HARBOR.launch.x;
+  p.y = HARBOR.launch.y;
+  p.input = { dx: 0, dy: 0 };
+  notify(p, 'Sails up! SPACE fires cannons. Sail to the pier and press E to dock.');
+  saveChar(p);
+}
+function dockShip(p) {
+  if (!p.sailing) return;
+  if (!nearPier(p.x, p.y, 2)) return notify(p, 'Sail up to the pier to dock');
+  p.sailing = false;
+  p.x = HARBOR.base.x;
+  p.y = HARBOR.base.y;
+  p.input = { dx: 0, dy: 0 };
+  notify(p, 'Docked. Your ship is safe at the port.');
+  saveChar(p);
+}
+
+function damageShip(t, amount, attackerId) {
+  t.shipHp -= amount;
+  if (t.shipHp <= 0) sinkPlayer(t, attackerId);
+}
+function sinkPlayer(p, killerId) {
+  p.sailing = false;
+  p.shipHp = SHIPS[p.shipType].hp;
+  const loss = Math.floor(p.doubloons * 0.1);
+  p.doubloons -= loss;
+  p.x = HARBOR.base.x;
+  p.y = HARBOR.base.y;
+  p.input = { dx: 0, dy: 0 };
+  const k = killerId ? players.get(killerId) : null;
+  events.push(k && k !== p ? `${k.name} sank ${p.name}'s ship!` : `${p.name}'s ship sank`);
+  notify(p, `Your ship sank! You lost ${loss} doubloons. The port rebuilt your ship.`);
+  saveChar(p);
+}
+
+// Cannons: the main attack at sea. One ball per gun, spread in a fan toward the aim
+function fireCannons(p, slot, ax, ay) {
+  if (slot !== 'primary') return notify(p, 'Spells are off at sea. Press SPACE to fire the cannons');
+  if (p.cd.cannon > 0) return;
+  const ship = SHIPS[p.shipType];
+  p.cd.cannon = ship.cd;
+  let dx = ax - p.x, dy = ay - p.y;
+  const len = Math.hypot(dx, dy) || 1;
+  dx /= len;
+  dy /= len;
+  const base = Math.atan2(dy, dx);
+  const dmg = Math.round(ship.dmg * p.power);
+  for (let i = 0; i < ship.guns; i++) {
+    const a = base + (i - (ship.guns - 1) / 2) * 0.2;
+    cannonballs.push({ id: ballId++, owner: p.id, fromPirate: false, x: p.x, y: p.y, vx: Math.cos(a) * 9, vy: Math.sin(a) * 9, life: 0.9, dmg });
+  }
+  castList.push({ id: p.id, sp: 'cannon', kind: 'bolt', x: round(p.x), y: round(p.y), ex: round(p.x), ey: round(p.y), dx: round(dx), dy: round(dy), c: '#ffe27a', targets: null });
+}
+function updateCannonballs() {
+  const alive = [];
+  for (const b of cannonballs) {
+    b.life -= DT;
+    b.x += b.vx * DT;
+    b.y += b.vy * DT;
+    let done = b.life <= 0 || tileAt(b.x, b.y) !== WATER;
+    if (!done && b.fromPirate) {
+      for (const t of players.values()) {
+        if (t.sailing && !t.dead && dist(t.x, t.y, b.x, b.y) < 0.6) { damageShip(t, b.dmg, null); done = true; break; }
+      }
+    } else if (!done) {
+      const pi = pirates.find((q) => q.hp > 0 && dist(q.x, q.y, b.x, b.y) < 0.7);
+      if (pi) {
+        hitPirate(pi, b.dmg, b.owner);
+        done = true;
+      } else {
+        for (const t of players.values()) {
+          if (t.sailing && !t.dead && t.id !== b.owner && dist(t.x, t.y, b.x, b.y) < 0.6) { damageShip(t, b.dmg, b.owner); done = true; break; }
+        }
+      }
+    }
+    if (!done) alive.push(b);
+  }
+  cannonballs = alive;
+}
+
+// Pirate ships hunt player ships within reach, otherwise they cruise near home
+function hitPirate(pi, dmg, attackerId) {
+  if (pi.hp <= 0) return;
+  pi.hp -= dmg;
+  if (pi.hp > 0) return;
+  pi.hp = 0;
+  pi.respawnAt = time() + PIRATE.respawn;
+  const k = attackerId ? players.get(attackerId) : null;
+  if (k) {
+    k.doubloons += PIRATE.dub;
+    k.gold += PIRATE.gold;
+    k.kills++;
+    gainXp(k, PIRATE.xp);
+    events.push(`${k.name} sank a ${PIRATE.name}! (+${PIRATE.dub} doubloons)`);
+    saveChar(k);
+  }
+}
+function updatePirates() {
+  const t = time();
+  for (const pi of pirates) {
+    if (pi.hp <= 0) {
+      if (t >= pi.respawnAt) {
+        pi.x = pi.home.x;
+        pi.y = pi.home.y;
+        pi.hp = pi.mhp;
+      }
+      continue;
+    }
+    let target = null, best = PIRATE.aggro;
+    for (const p of players.values()) {
+      if (!p.sailing || p.dead) continue;
+      const d = dist(p.x, p.y, pi.x, pi.y);
+      if (d < best) { best = d; target = p; }
+    }
+    let mx, my, sp;
+    if (target) {
+      mx = target.x - pi.x;
+      my = target.y - pi.y;
+      sp = PIRATE.speed;
+    } else {
+      if (t >= pi.think) {
+        pi.think = t + 4;
+        pi.wander = { x: pi.home.x + (rnd() - 0.5) * 8, y: pi.home.y + (rnd() - 0.5) * 8 };
+      }
+      mx = pi.wander.x - pi.x;
+      my = pi.wander.y - pi.y;
+      sp = PIRATE.speed * 0.5;
+    }
+    const len = Math.hypot(mx, my);
+    if (len > 0.6) {
+      const nx = pi.x + (mx / len) * sp * DT, ny = pi.y + (my / len) * sp * DT;
+      if (shipCanStand(nx, pi.y)) pi.x = nx;
+      if (shipCanStand(pi.x, ny)) pi.y = ny;
+    }
+    if (target && best <= PIRATE.range && t >= pi.nextShot) {
+      pi.nextShot = t + PIRATE.rate;
+      const ang = Math.atan2(target.y - pi.y, target.x - pi.x);
+      cannonballs.push({ id: ballId++, owner: null, fromPirate: true, x: pi.x, y: pi.y, vx: Math.cos(ang) * 8, vy: Math.sin(ang) * 8, life: 1.0, dmg: PIRATE.dmg });
+    }
+  }
+}
+
+// Treasure chests float on the sea; sail over one to pick it up
+function updateChests() {
+  const t = time();
+  for (const c of chests) {
+    if (!c.on) {
+      if (t >= c.respawnAt) {
+        const s = randomSeaTile();
+        c.x = s.x;
+        c.y = s.y;
+        c.on = true;
+      }
+      continue;
+    }
+    for (const p of players.values()) {
+      if (p.sailing && !p.dead && dist(p.x, p.y, c.x, c.y) < 1.0) {
+        const amt = 10 + Math.floor(rnd() * 9);
+        p.doubloons += amt;
+        c.on = false;
+        c.respawnAt = t + 45;
+        events.push(`${p.name} found a treasure chest (+${amt} doubloons)`);
+        saveChar(p);
+        break;
+      }
+    }
+  }
+}
+
 function updatePlayers() {
   const t = time();
   for (const p of players.values()) {
@@ -1095,6 +1391,16 @@ function updatePlayers() {
     p.mp = Math.min(p.mmp, p.mp + 5 * DT);
     if (t < p.burnUntil) hurtPlayer(p, 4 * DT, p.burnBy, {});
     if (p.cls === 'druid' && t - p.lastHurt > 5 && p.hp < p.mhp) p.hp = Math.min(p.mhp, p.hp + 2 * DT);
+    if (p.sailing) {
+      const sp = SHIPS[p.shipType].speed * (t < p.slowUntil ? 0.5 : 1);
+      const sdx = p.input.dx, sdy = p.input.dy;
+      if (sdx || sdy) {
+        const nx = p.x + sdx * sp * DT, ny = p.y + sdy * sp * DT;
+        if (shipCanStand(nx, p.y)) p.x = nx;
+        if (shipCanStand(p.x, ny)) p.y = ny;
+      }
+      continue;
+    }
     if (t < p.rootUntil) continue;
     let speed = CLASSES[p.cls].speed;
     if (t < p.slowUntil) speed *= 0.5;
@@ -1240,6 +1546,7 @@ function publicInfo(p) {
     x: round(p.x), y: round(p.y), hp: Math.ceil(p.hp), mhp: p.mhp, dead: p.dead,
     slowed: t < p.slowUntil, rooted: t < p.rootUntil, stone: t < p.stoneUntil,
     burning: t < p.burnUntil,
+    sail: p.sailing ? p.shipType : null,
     shield: t < p.shieldUntil ? Math.ceil(p.shieldHp) : 0,
   };
 }
@@ -1255,6 +1562,8 @@ function selfInfo(p) {
     passive: PASSIVE_TEXT[CLASSES[p.cls].passive], sig: CLASSES[p.cls].sig,
     respawnIn: Math.max(0, round(p.respawnAt - time())),
     quest: questInfo(p), questDone: p.questDone,
+    doubloons: p.doubloons, ships: [...p.ships], shipType: p.shipType, shipHp: p.shipHp,
+    shipMhp: p.shipType ? SHIPS[p.shipType].hp : 0, sailing: p.sailing,
   };
 }
 
@@ -1277,9 +1586,12 @@ function broadcast() {
   const zn = zones.map((z) => ({ id: z.id, x: round(z.x), y: round(z.y), r: z.r, left: round(z.until - t), c: z.color, style: z.style }));
   const bar = barriers.map((b) => ({ id: b.id, x: b.tx, y: b.ty, left: round(b.until - t) }));
   const bl = Object.values(bosses).filter((b) => b.alive).map(bossInfo);
+  const pl = pirates.filter((q) => q.hp > 0).map((q) => ({ id: q.id, x: round(q.x), y: round(q.y), hp: q.hp, mhp: q.mhp }));
+  const bls = cannonballs.map((b) => ({ id: b.id, x: round(b.x), y: round(b.y), pirate: b.fromPirate ? 1 : 0 }));
+  const chl = chests.filter((c) => c.on).map((c) => ({ id: c.id, x: round(c.x), y: round(c.y) }));
   for (const p of players.values()) {
     send(p.ws, {
-      t: 's', me: selfInfo(p), players: list, proj, slimes: sl, mobs: ml, bosses: bl,
+      t: 's', me: selfInfo(p), players: list, proj, slimes: sl, mobs: ml, bosses: bl, pirates: pl, balls: bls, chests: chl,
       pend, traps: tr, zones: zn, barriers: bar, fx: fxList, ev: events, ch: chatOut, casts: castList,
     });
   }
@@ -1296,6 +1608,9 @@ function tick() {
   for (const b of Object.values(bosses)) updateBoss(b);
   updateBarriers();
   updateProjectiles();
+  updateCannonballs();
+  updatePirates();
+  updateChests();
   updateStrikes();
   updateTraps();
   updateZones();
@@ -1323,7 +1638,7 @@ function joinGame(ws, msg) {
   saveChar(p);
   send(ws, {
     t: 'welcome', id, map: mapRows, mapW: MAP_W, mapH: MAP_H,
-    town: TOWN, shops: SHOP, spells: SPELLS, classes: CLASSES, lira: LIRA, weapons: WEAPONS, hats: HATS,
+    town: TOWN, shops: SHOP, spells: SPELLS, classes: CLASSES, lira: LIRA, weapons: WEAPONS, hats: HATS, ships: SHIPS, port: HARBOR,
     bosses: Object.fromEntries(BOSS_KEYS.map((k) => [k, { name: BOSSES[k].name, color: BOSSES[k].color, mhp: BOSSES[k].hp }])),
   });
   events.push(`${acc.name} the ${CLASSES[cls].name} entered the realm`);
@@ -1383,6 +1698,12 @@ wss.on('connection', (ws) => {
         break;
       case 'hat':
         equipHat(p, msg.item === null ? null : String(msg.item));
+        break;
+      case 'sail':
+        sailCmd(p, String(msg.item));
+        break;
+      case 'dock':
+        dockShip(p);
         break;
       case 'quest':
         questCmd(p, String(msg.action));

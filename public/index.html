@@ -244,6 +244,7 @@
   </div>
   <div class="panel tr">
     <div>GOLD <b id="hgold">0</b></div>
+    <div>DOUBLOONS <b id="hdub">0</b></div>
     <div>KILLS <b id="hkills">0</b></div>
     <div>ONLINE <b id="hon">0</b></div>
     <hr>
@@ -289,7 +290,7 @@
 <script>
 // ============ CONSTANTS ============
 const Z = 3, TILE = 16, PX = TILE * Z;
-const T = { GRASS: 0, TREE: 1, WATER: 2, COBBLE: 3, WALL: 4, SAND: 5, FLOWER: 6, ROCK: 7, ROAD: 8, TALL: 9 };
+const T = { GRASS: 0, TREE: 1, WATER: 2, COBBLE: 3, WALL: 4, SAND: 5, FLOWER: 6, ROCK: 7, ROAD: 8, TALL: 9, DOCK: 10 };
 const CLASS_UI = {
   pyromancer:  { name: 'Pyromancer',    color: '#ff5a1f', blurb: 'Key 1 Eruption: a fiery blast that sets foes burning. Glass cannon.' },
   cryomancer:  { name: 'Cryomancer',    color: '#3fb8ff', blurb: 'Key 1 Ice Wall: blocks foes behind frozen stone. Tough when low.' },
@@ -350,6 +351,63 @@ const WISP_ART = [
   '..p..p..',
 ];
 const WISP_PAL = { 'p': '#7a5cd6', 'w': '#d9c8ff', 'e': '#0a0616' };
+const SHIP_ART = {
+  rowboat: { art: [
+  '..kkkkkkkkkk..',
+  '.kwwwwwwwwwwk.',
+  'kwwssssssswwk.',
+  'kwwwwwwwwwwwwk',
+  '.kwwwwwwwwwwk.',
+  '..kkkkkkkkkk..',
+], pal: { 'k': '#2a1a0a', 'w': '#8b5a2b', 's': '#c9a24a' } },
+  sloop: { art: [
+  '.......rr.......',
+  '.......k........',
+  '......wwk.......',
+  '.....wwwwk......',
+  '....wwwwwwk.....',
+  '...wwwwwwwwk....',
+  '.......k........',
+  '.kkkkkkkkkkkkkk.',
+  'kbbbbbbbbbbbbbbk',
+  '.kkkkkkkkkkkkkk.',
+], pal: { 'r': '#e0344a', 'k': '#2a1a0a', 'w': '#f4ecd6', 'b': '#6b4522' } },
+  galleon: { art: [
+  '..rr.........rr.....',
+  '..k..........k......',
+  '.wwwk.......wwwk....',
+  '.wwwwk.....wwwwk....',
+  'wwwwwwk...wwwwwwk...',
+  'wwwwwwk...wwwwwwk...',
+  '..k..........k......',
+  '..k..........k......',
+  '.kkkkkkkkkkkkkkkkk..',
+  'kbbbbbbbbbbbbbbbbbk.',
+  'kbGbbbbbbbbbbbbbGbk.',
+  '.kkkkkkkkkkkkkkkkk..',
+], pal: { 'r': '#e0344a', 'k': '#2a1a0a', 'w': '#f4ecd6', 'b': '#6b4522', 'G': '#ffd86b' } },
+  pirate: { art: [
+  '.......kk.......',
+  '.......k........',
+  '......kkk.......',
+  '.....kkkkk......',
+  '....kkwkkk......',
+  '...kkwkwkkk.....',
+  '.......k........',
+  '.kkkkkkkkkkkkkk.',
+  'kddddddddddddddk',
+  '.kkkkkkkkkkkkkk.',
+], pal: { 'k': '#15121a', 'w': '#ffffff', 'd': '#3b2a2a' } },
+};
+const CHEST_ART = [
+  '.bbbbb.',
+  'bgggggb',
+  'bbbbbbb',
+  'bbbKbbb',
+  'bbbbbbb',
+  '.bbbbb.',
+];
+const CHEST_PAL = { 'b': '#8b5a2b', 'g': '#ffd86b', 'K': '#c9a24a' };
 const HAT_ART = {
   hat_witch: { art: [
     '.....PP.',
@@ -436,12 +494,13 @@ const PAL = {
 };
 const WATER_COL = [[40, 98, 168], [52, 118, 192], [86, 152, 216]];
 const FLOWER_COL = ['#ff8fb1', '#ffe066', '#ffffff', '#c59bff'];
-const MINI_COL = { 0: [79, 154, 60], 1: [30, 95, 40], 2: [44, 108, 176], 3: [160, 150, 138], 4: [110, 108, 118], 5: [217, 196, 131], 6: [100, 170, 80], 7: [110, 110, 120], 8: [176, 138, 88], 9: [62, 127, 46] };
+const MINI_COL = { 0: [79, 154, 60], 1: [30, 95, 40], 2: [44, 108, 176], 3: [160, 150, 138], 4: [110, 108, 118], 5: [217, 196, 131], 6: [100, 170, 80], 7: [110, 110, 120], 8: [176, 138, 88], 9: [62, 127, 46], 10: [140, 100, 60] };
 const LANTERNS = [[54, 54], [66, 54], [54, 66], [66, 66]];
 const TIPS = [
   'Customize your wizard in the main menu. Your look is saved to your account.',
   'Armorer Varg sells staffs and wands. Stronger weapons hit harder and cast faster.',
   'Milliner Pip sells hats. Wear one to show off, or take it off any time.',
+  'Harbormaster Dorn at the port sells ships. Sail out, fire cannons, and sink pirates for doubloons.',
   'Lira in the south has a quest for brave wizards. Press E to talk.',
   'Two bosses roam the realm: the Ember Warden in the east, and the Frost Colossus in the north-west.',
   'Press ENTER to chat with other wizards.',
@@ -463,6 +522,7 @@ const SHOP_GREETS = {
   armory: 'Oak, ember, and starlight. Which weapon suits your magic?',
   sage: 'Knowledge costs gold, young wizard. Choose your spells wisely.',
   milliner: 'Oh, what a head you have! Something tall and spooky, or a crown fit for a king?',
+  harbor: 'Ahoy! Ships, cannons, and patch kits. The sea is wide, and the pirates are many.',
 };
 
 // ============ DOM + STATE ============
@@ -488,7 +548,7 @@ const keys = new Set();
 const disp = {}, anims = new Map(), castFx = new Map(), projView = new Map();
 const particles = [], floats = [], fxClient = [], chatLines = [], trails = [];
 const pendVis = new Map(), trapVis = new Map();
-const prevPlayers = new Map(), prevSlimes = new Map(), prevMobs = new Map();
+const prevPlayers = new Map(), prevSlimes = new Map(), prevMobs = new Map(), prevPirates = new Map();
 const bossVis = {};
 const tut = { active: false, step: 0, snap: null, casts: 0, blinked: false, power: false, shop: false, chatted: false };
 const flies = Array.from({ length: 40 }, () => ({ x: null, y: 0, ph: Math.random() * 6.28, sp: 0.3 + Math.random() * 0.4, r: Math.random() * 6.28 }));
@@ -893,6 +953,24 @@ function drawArm(g, x, y, z, robe, skin) {
 // Either o.look (appearance from the menu), o.cls (default look for a class), or o.key + o.pal (fixed NPCs).
 // Other options: color (staff orb), phase, moving, speed (tiles/s), facing, t, seed, casting, hurt, fall, spawn,
 // dead, name, lvl, hp, mhp, shield, stone, z.
+// Cast kinds map to a pose; the cast amount runs from 1 at the start to 0 at the end
+const POSE_FOR_KIND = { bolt: 'bolt', nova: 'nova', heal: 'heal', blink: 'dash', dash: 'dash', shield: 'guard', buff: 'guard', zone: 'slam', strike: 'slam', trap: 'slam', chain: 'whip', lash: 'whip', wall: 'push', push: 'nova' };
+function poseFor(pose, cast, face, z) {
+  const P = { top: 0, lx: 0, ly: 0, rx: 0, ry: 0, lean: 0, sq: 0, sx: 0 };
+  if (!pose || cast <= 0) return P;
+  const ap = Math.sin((1 - cast) * Math.PI);
+  const pp = 1 - cast;
+  if (pose === 'bolt') { P.rx = face * ap * 5 * z; P.ry = -ap * 2 * z; P.lean = face * ap * 0.1; }
+  else if (pose === 'nova') { P.lx = -ap * 3 * z; P.rx = ap * 3 * z; P.ly = -ap * 4 * z; P.ry = -ap * 4 * z; P.top = -ap * 2 * z; }
+  else if (pose === 'heal') { P.rx = -face * ap * 2 * z; P.ry = -ap * 2 * z; P.lx = ap * 2 * z; P.ly = -ap * 2 * z; }
+  else if (pose === 'slam') { P.ry = -ap * 6 * z; P.ly = -ap * 4 * z; P.sq = -ap * (pp > 0.5 ? 0.08 : 0.03); }
+  else if (pose === 'guard') { P.top = ap * 2 * z; P.lx = ap * 2 * z; P.rx = -ap * 2 * z; P.sq = -ap * 0.08; }
+  else if (pose === 'dash') { P.lean = face * ap * 0.3; P.sx = ap * 0.14; }
+  else if (pose === 'whip') { const s = Math.cos(pp * Math.PI); P.rx = face * (1 - s) * 2 * z; P.ry = -s * 4 * z; }
+  else if (pose === 'push') { P.rx = face * ap * 5 * z; P.lx = face * ap * 5 * z; P.lean = face * ap * 0.07; }
+  return P;
+}
+
 function drawWizard(g, o) {
   const z = o.z || Z;
   const look = o.look || (o.cls ? defaultLookC(o.cls) : null);
@@ -911,11 +989,12 @@ function drawWizard(g, o) {
   const spawn = o.spawn == null ? 1 : o.spawn;
   const alpha = (o.dead ? 0.35 : 1) * spawn * (1 - fall * 0.45);
   const bob = Math.round(mv ? -Math.abs(step) * z * (1 + run * 0.5) : (breath > 0.4 ? -z * 0.5 : 0));
-  const top = -12 * z + bob;
   const face = o.facing < 0 ? -1 : 1;
+  const P = poseFor(o.pose, cast, face, z);
+  const top = -12 * z + bob + P.top;
   const raise = Math.round(cast * 4 * z);
   const armSwing = Math.round(step * z * 1.2 * (1 + run * 0.8));
-  const lean = mv ? step * 0.05 - run * 0.16 : 0;
+  const lean = (mv ? step * 0.05 - run * 0.16 : 0) + P.lean;
 
   g.save();
   g.globalAlpha = 0.3 * alpha;
@@ -928,7 +1007,7 @@ function drawWizard(g, o) {
   g.save();
   g.translate(Math.round(o.x), Math.round(o.y));
   g.rotate(fall * (Math.PI / 2) * face);
-  g.scale(face, 1 + (mv ? 0 : breath * 0.015));
+  g.scale(face * (1 + P.sx), (1 + (mv ? 0 : breath * 0.015)) * (1 + P.sq));
   g.transform(1, 0, lean, 1, 0, 0);
   g.globalAlpha = alpha;
 
@@ -943,7 +1022,7 @@ function drawWizard(g, o) {
     g.restore();
   }
 
-  drawArm(g, -5 * z, top + 6 * z - armSwing - raise, z, pal.R, pal.s);
+  drawArm(g, -5 * z + P.lx, top + 6 * z - armSwing - raise + P.ly, z, pal.R, pal.s);
   g.drawImage(body, -4 * z, top);
   if (hatDef) g.drawImage(spriteCanvas(`hat:${o.hat}:${z}`, hatDef.art, hatDef.pal, z), -4 * z, top - 2 * z);
 
@@ -955,18 +1034,18 @@ function drawWizard(g, o) {
   g.fillRect(-2 * z + fwd, -z + bob - liftL, 2 * z, z);
   g.fillRect(z - fwd, -z + bob - liftR, 2 * z, z);
 
-  drawArm(g, 4 * z, top + 6 * z + armSwing - raise, z, pal.r, pal.s);
+  drawArm(g, 4 * z + P.rx, top + 6 * z + armSwing - raise + P.ry, z, pal.r, pal.s);
 
   g.fillStyle = '#8b5a2b';
-  g.fillRect(4 * z, top + 3 * z - raise, z, 9 * z);
+  g.fillRect(4 * z + P.rx, top + 3 * z - raise + P.ry, z, 9 * z);
   const pulse = 0.5 + 0.5 * Math.sin(o.t * 6 + (o.seed || 0));
   g.globalAlpha = alpha * (0.35 + 0.25 * pulse + cast * 0.4);
   g.fillStyle = color;
   g.beginPath();
-  g.arc(4.5 * z, top + 2.5 * z - raise, z * (1.6 + pulse * 0.6 + cast * 2.5), 0, Math.PI * 2);
+  g.arc(4.5 * z + P.rx, top + 2.5 * z - raise + P.ry, z * (1.6 + pulse * 0.6 + cast * 2.5), 0, Math.PI * 2);
   g.fill();
   g.globalAlpha = alpha;
-  g.fillRect(4 * z, top + 2 * z - raise, z, z);
+  g.fillRect(4 * z + P.rx, top + 2 * z - raise + P.ry, z, z);
 
   if (hurt > 0) {
     const wh = spriteCanvas(`white:${key}:${z}`, art, WHITE_PAL, z);
@@ -1208,6 +1287,11 @@ function drawCounter(g, sh, t) {
       g.fillStyle = '#8b5a2b'; g.fillRect(sx, top - 12, 2, 12);
       g.fillStyle = c; g.fillRect(sx - 1, top - 14, 4, 4);
     });
+  } else if (sh.kind === 'harbor') {
+    g.fillStyle = '#7a4a22'; g.fillRect(cx - 17, top - 9, 6, 9); g.fillRect(cx + 11, top - 9, 6, 9);
+    g.fillStyle = '#c9a24a'; g.fillRect(cx - 17, top - 9, 6, 1); g.fillRect(cx + 11, top - 9, 6, 1);
+    g.strokeStyle = '#e8d9b0'; g.lineWidth = 2;
+    g.beginPath(); g.arc(cx, top - 4, 4, 0, Math.PI * 2); g.stroke();
   } else if (sh.kind === 'milliner') {
     [['#6b3fa0', 0], ['#4cd94c', 1], ['#ffd86b', 2]].forEach(([c, i]) => {
       const hx = cx - 16 + i * 11;
@@ -1299,6 +1383,31 @@ function biomeAt(tx, ty) {
   if (tx >= 88 && ty >= 46 && ty <= 80) return 'ash';
   return 'grass';
 }
+// Town wall: dressed stone seen from above, with crenellations on the top edge,
+// a dark lip where it meets the ground, and running-bond brickwork. Neighbouring wall tiles
+// join up, so the ring reads as one continuous wall instead of a row of separate tiles.
+function wallPixel(px, py, lx, ly) {
+  const tx = px >> 4, ty = py >> 4, MW = W.mapW;
+  const wallAt = (x, y) => x >= 0 && y >= 0 && x < MW && y < W.mapH && grid[y * MW + x] === T.WALL;
+  if (!wallAt(tx, ty - 1) && ly < 3) return ((lx >> 2) & 1) === 0 ? [192, 188, 202] : [72, 70, 84];
+  if (!wallAt(tx, ty + 1) && ly >= 14) return [84, 82, 96];
+  if (!wallAt(tx - 1, ty) && lx < 2) return [96, 94, 108];
+  if (!wallAt(tx + 1, ty) && lx >= 14) return [96, 94, 108];
+  const course = ly >> 2;
+  if ((ly & 3) === 3 || (lx + (course & 1) * 4) % 8 === 7) return [64, 62, 74];
+  const brick = hash(((px + (course & 1) * 4) >> 3) + 11, (py >> 2) + 5);
+  const v = ((brick * 14) | 0) - 7;
+  return [124 + v, 120 + v, 134 + v];
+}
+// Pier planks run along the pier, with dark seams and a few knots
+function dockPixel(lx, ly, h) {
+  if (ly % 5 === 4) return [84, 58, 34];
+  if (lx === 0) return [96, 66, 40];
+  if (h > 0.93) return [120, 84, 52];
+  const v = ((h * 10) | 0) - 5;
+  return [158 + v, 116 + v, 70 + v];
+}
+
 function paintPixel(d, i, t, px, py, lx, ly, frame) {
   let c;
   const h = hash(px, py);
@@ -1310,14 +1419,15 @@ function paintPixel(d, i, t, px, py, lx, ly, frame) {
     }
     case T.SAND: c = PAL.sand[(h * 3) | 0]; break;
     case T.ROAD: c = PAL.road[(h * 3) | 0]; break;
-    case T.COBBLE: c = (lx % 8 === 0 || ly % 8 === 0) ? PAL.grout : PAL.stone[(h * 3) | 0]; break;
-    case T.WALL: {
-      const row = (py >> 3) & 1;
-      if (ly % 8 === 0 || (lx + row * 8) % 16 === 0) c = [70, 68, 78];
-      else if (ly % 8 === 1) c = [142, 140, 152];
-      else c = PAL.wall[(h * 3) | 0];
+    case T.COBBLE: {
+      // flagstones: a thin grout line on each tile edge, with a little tone change per stone
+      const th = hash((px >> 4) * 3 + 1, (py >> 4) * 7 + 2);
+      const v = ((th * 9) | 0) - 4;
+      c = (lx === 0 || ly === 0) ? [118, 110, 98] : [170 + v, 162 + v, 150 + v];
       break;
     }
+    case T.WALL: c = wallPixel(px, py, lx, ly); break;
+    case T.DOCK: c = dockPixel(lx, ly, h); break;
     case T.TALL: c = PAL.tall[(h * 3) | 0]; break;
     default: {
       const bio = biomeAt(px >> 4, py >> 4);
@@ -1417,6 +1527,38 @@ function decorate(g) {
     }
   }
 }
+function towerAt(g, x, y) {
+  g.fillStyle = '#7e7a92'; g.fillRect(x - 1, y - 7, 18, 9);
+  g.fillStyle = '#c4c0d2';
+  for (let i = 0; i < 4; i++) g.fillRect(x + i * 4 - 1, y - 11, 3, 4);
+  g.fillStyle = '#4a4658'; g.fillRect(x + 7, y + 3, 2, 6);
+  g.fillStyle = '#3a3646'; g.fillRect(x, y + 13, 16, 3);
+}
+function lanternAt(g, x, y) {
+  g.fillStyle = '#4a4658'; g.fillRect(x + 3, y - 3, 10, 4);
+  g.fillStyle = '#ffb13b'; g.fillRect(x + 6, y - 6, 4, 3);
+  g.fillStyle = '#fff2b0'; g.fillRect(x + 7, y - 6, 2, 2);
+  g.fillStyle = 'rgba(255, 180, 60, .18)';
+  g.beginPath(); g.arc(x + 8, y - 4, 12, 0, Math.PI * 2); g.fill();
+}
+function decorateTown(g) {
+  const tw = W.town;
+  if (tw) {
+    for (const [cx, cy] of [[tw.x1, tw.y1], [tw.x2, tw.y1], [tw.x1, tw.y2], [tw.x2, tw.y2]]) towerAt(g, cx * TILE, cy * TILE);
+    const gx = 60, gy = 60;
+    for (const [x, y] of [[gx - 1, tw.y1], [gx + 1, tw.y1], [gx - 1, tw.y2], [gx + 1, tw.y2],
+                          [tw.x1, gy - 1], [tw.x1, gy + 1], [tw.x2, gy - 1], [tw.x2, gy + 1]]) lanternAt(g, x * TILE, y * TILE);
+  }
+  const pr = W.port && W.port.pier;
+  if (pr) {
+    for (let x = pr.x1; x <= pr.x2; x += 3) {
+      for (const y of [pr.y - 0.1, pr.y + 1.9]) {
+        g.fillStyle = '#3a2412'; g.fillRect(x * TILE + 6, Math.round(y * TILE) - 2, 3, 5);
+        g.fillStyle = '#6b4522'; g.fillRect(x * TILE + 6, Math.round(y * TILE) - 3, 3, 1);
+      }
+    }
+  }
+}
 function bakeTerrain() {
   const w = W.mapW * TILE, h = W.mapH * TILE;
   const data0 = new Uint8ClampedArray(w * h * 4);
@@ -1430,6 +1572,7 @@ function bakeTerrain() {
     const g = cv.getContext('2d');
     g.putImageData(new ImageData(data, w, h), 0, 0);
     decorate(g);
+    decorateTown(g);
     return cv;
   });
 }
@@ -1466,6 +1609,14 @@ function drawMinimap() {
     g.fillStyle = mb.type === 'golem' ? '#9aa3ad' : '#b58cff';
     g.fillRect(mb.x * s - 0.5, mb.y * s - 0.5, 2, 2);
   }
+  for (const pi of state.pirates || []) {
+    g.fillStyle = '#ff9a3b';
+    g.fillRect(pi.x * s - 0.5, pi.y * s - 0.5, 2, 2);
+  }
+  for (const c of state.chests || []) {
+    g.fillStyle = '#ffd86b';
+    g.fillRect(c.x * s - 0.5, c.y * s - 0.5, 2, 2);
+  }
   for (const p of state.players) {
     g.fillStyle = p.id === myId ? '#ffd86b' : '#ffffff';
     g.fillRect(Math.round(p.x * s) - 1, Math.round(p.y * s) - 1, 3, 3);
@@ -1489,6 +1640,14 @@ function canStandC(x, y) {
   const r = 0.3;
   return !clientBlocked(x - r, y - r) && !clientBlocked(x + r, y - r) && !clientBlocked(x - r, y + r) && !clientBlocked(x + r, y + r);
 }
+function canShipStandC(x, y) {
+  const r = 0.4;
+  for (const [cx, cy] of [[x - r, y - r], [x + r, y - r], [x - r, y + r], [x + r, y + r]]) {
+    const tx = Math.floor(cx), ty = Math.floor(cy);
+    if (tx < 0 || ty < 0 || tx >= W.mapW || ty >= W.mapH || grid[ty * W.mapW + tx] !== T.WATER) return false;
+  }
+  return true;
+}
 function uiBlocking() {
   return chatOpen || shopKey !== null || questOpen;
 }
@@ -1507,13 +1666,15 @@ function updatePrediction(dt) {
   if (!me || !ready || me.dead) { pred = null; return; }
   if (!pred) pred = { x: me.x, y: me.y };
   const mv = moveVector();
-  let speed = W.classes[me.cls].speed;
+  const sailing = !!me.sail;
+  let speed = sailing ? W.ships[me.sail].speed : W.classes[me.cls].speed;
   if (me.slowed) speed *= 0.5;
-  if (me.rooted) speed = 0;
+  if (me.rooted && !sailing) speed = 0;
+  const can = sailing ? canShipStandC : canStandC;
   if (mv.moving && speed > 0) {
     const nx = pred.x + mv.dx * speed * dt, ny = pred.y + mv.dy * speed * dt;
-    if (canStandC(nx, pred.y)) pred.x = nx;
-    if (canStandC(pred.x, ny)) pred.y = ny;
+    if (can(nx, pred.y)) pred.x = nx;
+    if (can(pred.x, ny)) pred.y = ny;
   } else {
     pred.x += (me.x - pred.x) * Math.min(1, dt * 6);
     pred.y += (me.y - pred.y) * Math.min(1, dt * 6);
@@ -1617,6 +1778,20 @@ function onState(m) {
     if (!seenMobs.has(id)) {
       burst(old.x, old.y, '#b58cff', 18, 2.5, 3, 0.8);
       prevMobs.delete(id);
+    }
+  }
+
+  const seenPirates = new Set();
+  for (const pi of m.pirates || []) {
+    seenPirates.add(pi.id);
+    const old = prevPirates.get(pi.id);
+    if (old && pi.hp < old.hp) hurtFx(pi.x, pi.y, old.hp - pi.hp);
+    prevPirates.set(pi.id, { hp: pi.hp, x: pi.x, y: pi.y });
+  }
+  for (const [id, old] of prevPirates) {
+    if (!seenPirates.has(id)) {
+      burst(old.x, old.y, '#ffd86b', 26, 3, 3, 0.9);
+      prevPirates.delete(id);
     }
   }
 
@@ -2015,6 +2190,41 @@ function drawGravity(g, sx, sy, rr, t) {
   g.globalAlpha = 1;
 }
 
+// A ship sits centred on its tile; returns the deck point where the wizard stands
+function drawShipSprite(g, id, sx, sy, t) {
+  const s = SHIP_ART[id];
+  const img = spriteCanvas('ship:' + id, s.art, s.pal, Z);
+  const bob = Math.round(Math.sin(t * 2.4 + sx * 0.01) * 1.5);
+  const top = Math.round(sy - img.height / 2 + bob);
+  g.fillStyle = 'rgba(0,0,0,.25)';
+  g.beginPath(); g.ellipse(Math.round(sx), Math.round(sy + img.height / 2 - 2), img.width * 0.42, 4, 0, 0, Math.PI * 2); g.fill();
+  g.drawImage(img, Math.round(sx - img.width / 2), top);
+  return top + (s.art.length - 4) * Z;
+}
+function drawPirate(g, pi, sx, sy, t) {
+  drawShipSprite(g, 'pirate', sx, sy, t);
+  if (pi.hp < pi.mhp) {
+    const h = SHIP_ART.pirate.art.length * Z;
+    const x0 = Math.round(sx - 12), y0 = Math.round(sy - h / 2 - 6);
+    g.fillStyle = '#000'; g.fillRect(x0, y0, 24, 3);
+    g.fillStyle = '#e0344a'; g.fillRect(x0 + 1, y0 + 1, Math.round(22 * clamp(pi.hp / pi.mhp, 0, 1)), 1);
+  }
+}
+function drawBall(g, b) {
+  const sx = Math.round(b.x * PX + curOff.x), sy = Math.round(b.y * PX + curOff.y);
+  g.fillStyle = b.pirate ? '#3b2a2a' : '#1d1d24';
+  g.beginPath(); g.arc(sx, sy, 4, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#9aa3ad'; g.fillRect(sx - 1, sy - 2, 2, 2);
+}
+function drawChest(g, c, t) {
+  const sx = Math.round(c.x * PX + curOff.x), sy = Math.round(c.y * PX + curOff.y);
+  const bob = Math.round(Math.sin(t * 2 + c.id) * 2);
+  g.fillStyle = 'rgba(255, 215, 107, .22)';
+  g.beginPath(); g.arc(sx, sy, 14, 0, Math.PI * 2); g.fill();
+  const img = spriteCanvas('chest', CHEST_ART, CHEST_PAL, Z);
+  g.drawImage(img, sx - img.width / 2, sy - img.height / 2 + bob);
+}
+
 function drawGroundEffects(g, t) {
   for (const pv of pendVis.values()) {
     const k = clamp(1 - (pv.endsAt - t) / pv.total, 0, 1);
@@ -2101,7 +2311,7 @@ function updateHud() {
   if (!me) return;
   $('hname').textContent = me.name;
   const wname = W.weapons[me.weapon] ? W.weapons[me.weapon].name : '';
-  $('hlvl').textContent = `${CLASS_UI[me.cls].name} | LV ${me.lvl}`;
+  $('hlvl').textContent = `${CLASS_UI[me.cls].name} | LV ${me.lvl}` + (me.sail ? ` | SHIP ${me.shipHp}/${me.shipMhp}` : '');
   $('hlvl').title = wname;
   const pkey = `${lookKey(me.look)}|${me.cls}|${me.weapon}|${me.hat || ''}`;
   if (portraitKey !== pkey) {
@@ -2112,6 +2322,7 @@ function updateHud() {
   setBar('bmp', 'tmp', me.mp, me.mmp);
   $('bxp').style.width = (me.need ? (me.xp / me.need) * 100 : 100) + '%';
   $('hgold').textContent = me.gold;
+  $('hdub').textContent = me.doubloons || 0;
   $('hkills').textContent = me.kills;
   $('hon').textContent = state.players.length;
   const top = [...state.players].sort((a, b) => b.kills - a.kills).slice(0, 5);
@@ -2207,6 +2418,7 @@ function nearestShop(max) {
   return best;
 }
 function interact() {
+  if (me && me.sail) return send({ t: 'dock' });
   if (nearLira(2.5)) return openQuest();
   const k = nearestShop(2.5);
   if (!k) return note('No one nearby. Walk up to a shopkeeper or Lira.');
@@ -2319,6 +2531,10 @@ const ICONS = {
     g.fillStyle = '#2a1a48'; g.beginPath(); g.arc(20, 20, 3, 0, Math.PI * 2); g.fill();
   },
   starfall: (g) => star(g, 20, 20, 17, 7, '#ffe14a'),
+  patch: (g) => {
+    g.fillStyle = '#f4ecd6'; g.fillRect(8, 8, 24, 24);
+    g.fillStyle = '#e0344a'; g.fillRect(17, 12, 6, 16); g.fillRect(12, 17, 16, 6);
+  },
   blizzard: (g) => {
     g.strokeStyle = '#bff4ff'; g.lineWidth = 3;
     for (let i = 0; i < 3; i++) {
@@ -2336,6 +2552,10 @@ function drawIcon(cv, id) {
   if (ICONS[id]) ICONS[id](g);
   else if (W && W.weapons && W.weapons[id]) staffIcon(g, W.weapons[id].color || '#c9a24a');
   else if (HAT_ART[id]) drawArt(g, HAT_ART[id].art, HAT_ART[id].pal, 4, 8, 4);
+  else if (SHIP_ART[id]) {
+    const s = SHIP_ART[id], z = 2;
+    drawArt(g, s.art, s.pal, Math.round((40 - s.art[0].length * z) / 2), Math.round((40 - s.art.length * z) / 2), z);
+  }
 }
 
 function renderShopGrid() {
@@ -2358,8 +2578,11 @@ function renderShopGrid() {
 }
 
 function cardKey(it) {
-  const afford = me.gold >= it.price ? 1 : 0;
+  const afford = (it.cur ? me[it.cur] : me.gold) >= it.price ? 1 : 0;
   const locked = !!it.level && me.lvl < it.level ? 1 : 0;
+  if (it.ship) {
+    return ['s', me.ships.includes(it.id) ? 1 : 0, me.shipType === it.id ? 1 : 0, me.sail ? 1 : 0, locked, afford].join('|');
+  }
   if (it.hat) {
     return ['h', me.hats.includes(it.id) ? 1 : 0, me.hat === it.id ? 1 : 0, locked, afford].join('|');
   }
@@ -2380,14 +2603,24 @@ function updateShopCards() {
     const k = cardKey(it);
     if (k === c.key) continue;
     c.key = k;
-    const afford = me.gold >= it.price;
+    const afford = (it.cur ? me[it.cur] : me.gold) >= it.price;
     const locked = !!it.level && me.lvl < it.level;
     const isSpell = !!W.spells[it.id];
     const acts = c.el.querySelector('.acts');
     c.el.querySelectorAll('.stamp').forEach((s) => s.remove());
     let html, owned, stamp = '';
 
-    if (it.hat) {
+    if (it.ship) {
+      owned = me.ships.includes(it.id);
+      const current = me.shipType === it.id;
+      c.el.classList.toggle('owned', owned);
+      c.el.classList.toggle('locked', locked && !owned);
+      if (owned && current) stamp = '<div class="stamp">YOUR SHIP</div>';
+      if (owned && me.sail) html = '<button disabled>AT SEA</button>';
+      else if (owned) html = `<button data-sail="${it.id}">SAIL</button>`;
+      else if (locked) html = `<button disabled>NEED LV ${it.level}</button>`;
+      else html = `<button data-buy="${it.id}" class="${afford ? '' : 'poor'}">BUY ${it.price}D</button>`;
+    } else if (it.hat) {
       owned = me.hats.includes(it.id);
       const worn = me.hat === it.id;
       c.el.classList.toggle('owned', owned);
@@ -2396,7 +2629,7 @@ function updateShopCards() {
       if (worn) html = '<button data-unhat="1">TAKE OFF</button>';
       else if (owned) html = `<button data-hat="${it.id}">WEAR</button>`;
       else if (locked) html = `<button disabled>NEED LV ${it.level}</button>`;
-      else html = `<button data-buy="${it.id}" class="${afford ? '' : 'poor'}">BUY ${it.price}G</button>`;
+      else html = `<button data-buy="${it.id}" class="${afford ? '' : 'poor'}">BUY ${it.price}${it.cur ? 'D' : 'G'}</button>`;
     } else if (it.weapon) {
       owned = me.weapons.includes(it.id);
       const equipped = me.weapon === it.id;
@@ -2406,7 +2639,7 @@ function updateShopCards() {
       if (equipped) html = '<button disabled>EQUIPPED</button>';
       else if (owned) html = `<button data-weapon="${it.id}">EQUIP</button>`;
       else if (locked) html = `<button disabled>NEED LV ${it.level}</button>`;
-      else html = `<button data-buy="${it.id}" class="${afford ? '' : 'poor'}">BUY ${it.price}G</button>`;
+      else html = `<button data-buy="${it.id}" class="${afford ? '' : 'poor'}">BUY ${it.price}${it.cur ? 'D' : 'G'}</button>`;
     } else {
       owned = !it.repeat && me.owned.includes(it.id);
       const slot = me.loadout.indexOf(it.id);
@@ -2421,7 +2654,7 @@ function updateShopCards() {
       } else if (locked) {
         html = `<button disabled>NEED LV ${it.level}</button>`;
       } else {
-        html = `<button data-buy="${it.id}" class="${afford ? '' : 'poor'}">BUY ${it.price}G</button>`;
+        html = `<button data-buy="${it.id}" class="${afford ? '' : 'poor'}">BUY ${it.price}${it.cur ? 'D' : 'G'}</button>`;
       }
     }
     acts.innerHTML = html;
@@ -2451,6 +2684,7 @@ shopGrid.addEventListener('click', (e) => {
   const wp = e.target.closest('button[data-weapon]');
   const ht = e.target.closest('button[data-hat]');
   const hu = e.target.closest('button[data-unhat]');
+  const sl = e.target.closest('button[data-sail]');
   if (buy) {
     coinBurst(buy);
     send({ t: 'buy', item: buy.dataset.buy });
@@ -2467,6 +2701,8 @@ shopGrid.addEventListener('click', (e) => {
     send({ t: 'hat', item: ht.dataset.hat });
   } else if (hu) {
     send({ t: 'hat', item: null });
+  } else if (sl) {
+    send({ t: 'sail', item: sl.dataset.sail });
   }
 });
 
@@ -2572,6 +2808,10 @@ function render(nowMs) {
     const d = smooth('m' + mb.id, mb.x, mb.y);
     ents.push({ y: d.y, draw: () => drawMob(g, mb, d.x * PX + offX, d.y * PX + offY, t) });
   }
+  for (const pi of state.pirates || []) {
+    const d = smooth('pi' + pi.id, pi.x, pi.y);
+    ents.push({ y: d.y, draw: () => drawPirate(g, pi, d.x * PX + offX, d.y * PX + offY, t) });
+  }
 
   for (const k of Object.keys(W.bosses)) {
     const v = bossVis[k];
@@ -2604,15 +2844,19 @@ function render(nowMs) {
     const spawn = p.dead ? 1 : clamp((t - a.spawnAt) / 0.5, 0, 1);
     const spawnAge = t - a.spawnAt;
     if (p.burning && !p.dead && Math.random() < 0.35) burst(d.x, d.y - 0.5, '#ff7a2f', 2, 0.8, 2, -0.6);
+    if (p.burning && !p.dead && Math.random() < 0.35) burst(d.x, d.y - 0.5, '#ff7a2f', 2, 0.8, 2, -0.6);
+    const poseName = cf ? (POSE_FOR_KIND[cf.kind] || 'bolt') : '';
     const wcol = weaponColor(p);
     ents.push({
       y: d.y,
       draw: () => {
         if (!p.dead && spawnAge < 0.8) spawnBeam(g, d.x * PX + offX, d.y * PX + offY, spawnAge);
+        let feetY = d.y * PX + offY;
+        if (p.sail) feetY = drawShipSprite(g, p.sail, d.x * PX + offX, d.y * PX + offY, t);
         drawWizard(g, {
-          look: p.look, color: wcol, hat: p.hat, name: p.name, lvl: p.lvl, hp: p.hp, mhp: p.mhp,
+          look: p.look, color: wcol, hat: p.hat, pose: poseName, name: p.name, lvl: p.lvl, hp: p.hp, mhp: p.mhp,
           dead: p.dead, self: isMe, seed: Number(p.id) * 1.7, shield: p.shield || 0, stone: p.stone,
-          x: d.x * PX + offX, y: d.y * PX + offY,
+          x: d.x * PX + offX, y: feetY,
           phase: a.phase, moving: a.moving, facing: a.facing, speed: a.moving ? a.speed : 0,
           t, casting, hurt, fall, spawn,
         });
@@ -2626,6 +2870,8 @@ function render(nowMs) {
   for (const e of ents) e.draw();
 
   for (const v of projView.values()) drawProjectile(g, v, offX, offY, t);
+  for (const b of state.balls || []) drawBall(g, b);
+  for (const c of state.chests || []) drawChest(g, c, t);
 
   for (const p of particles) {
     g.globalAlpha = clamp(p.life / p.max, 0, 1);
