@@ -1,5 +1,5 @@
 // Wizard Realm - authoritative multiplayer server (Node.js + ws)
-// Accounts, saved characters, quests, two bosses, and spells.
+// Accounts, saved characters and looks, weapons, quests, two bosses, and spells.
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -44,12 +44,32 @@ const SOLID = new Set([TREE, WATER, WALL, ROCK]);
 const GRASS_LIKE = new Set([GRASS, FLOWER, TALL]);
 
 // ---------- DATA ----------
+// speed is in tiles per second (raised in v6: the old values felt slow)
 const CLASSES = {
-  pyromancer:  { name: 'Pyromancer',    color: '#ff5a1f', hat: '#7a1a00', hp: 100, mp: 90,  speed: 2.3, primary: 'fireball' },
-  cryomancer:  { name: 'Cryomancer',    color: '#3fb8ff', hat: '#153f6e', hp: 110, mp: 90,  speed: 2.1, primary: 'frostbolt' },
-  stormcaller: { name: 'Stormcaller',   color: '#ffe14a', hat: '#5c4a00', hp: 90,  mp: 110, speed: 2.6, primary: 'chainbolt' },
-  druid:       { name: 'Verdant Druid', color: '#4cd94c', hat: '#174d17', hp: 130, mp: 75,  speed: 2.0, primary: 'thornshot' },
+  pyromancer:  { name: 'Pyromancer',    color: '#ff5a1f', hp: 100, mp: 90,  speed: 3.6, primary: 'fireball' },
+  cryomancer:  { name: 'Cryomancer',    color: '#3fb8ff', hat: '#153f6e', hp: 110, mp: 90,  speed: 3.4, primary: 'frostbolt' },
+  stormcaller: { name: 'Stormcaller',   color: '#ffe14a', hp: 90,  mp: 110, speed: 4.0, primary: 'chainbolt' },
+  druid:       { name: 'Verdant Druid', color: '#4cd94c', hp: 130, mp: 75,  speed: 3.2, primary: 'thornshot' },
 };
+
+// Starting look per class (indexes into the client's skin, robe, hat, and eye lists)
+const CLASS_LOOK = {
+  pyromancer:  { skin: 0, robe: 0, hat: 0, hs: 0, eyes: 0 },
+  cryomancer:  { skin: 0, robe: 1, hat: 1, hs: 0, eyes: 1 },
+  stormcaller: { skin: 0, robe: 2, hat: 2, hs: 0, eyes: 2 },
+  druid:       { skin: 0, robe: 3, hat: 3, hs: 0, eyes: 3 },
+};
+const LOOK_COUNT = { skin: 5, robe: 8, hat: 7, hs: 3, eyes: 5 };
+
+const WEAPONS = {
+  staff_apprentice: { name: 'Apprentice Staff', desc: 'A plain oak staff', price: 0, dmg: 1, cd: 1, speed: 1, color: null },
+  wand_ember:       { name: 'Ember Wand', desc: '+25% damage, fiery bolts', price: 150, level: 2, dmg: 1.25, cd: 1, speed: 1.1, color: '#ff7a2f' },
+  staff_frost:      { name: 'Frost Staff', desc: 'Slows foes you hit', price: 220, level: 3, dmg: 1, cd: 1, speed: 1, color: '#8ff0ff', slow: 1.5 },
+  rod_storm:        { name: 'Storm Rod', desc: 'Casts 30% faster', price: 300, level: 4, dmg: 0.9, cd: 0.7, speed: 1.3, color: '#fff26a' },
+  staff_thorn:      { name: 'Thornwood Staff', desc: 'Roots foes you hit', price: 340, level: 5, dmg: 1.1, cd: 1, speed: 1, color: '#7cff6a', root: 1 },
+  staff_star:       { name: 'Starlight Staff', desc: 'Huge damage, slower casts', price: 700, level: 7, dmg: 1.6, cd: 1.2, speed: 1.2, color: '#c58bff' },
+};
+const DEFAULT_WEAPON = 'staff_apprentice';
 
 const SPELLS = {
   blink:          { name: 'Blink',           cost: 15, cd: 4,   kind: 'blink', dist: 5 },
@@ -92,6 +112,9 @@ const SHOP = {
     { id: 'nova',           name: 'Arcane Nova',    desc: 'Burst all foes nearby',         price: 400, level: 5 },
     { id: 'thunder_strike', name: 'Thunder Strike', desc: 'Delayed lightning, big damage', price: 450, level: 6 },
   ] },
+  varg: { name: 'Armorer Varg', sign: 'ARMORY', kind: 'armory', color: '#d9a05a', x: 46, y: 58, items: Object.keys(WEAPONS)
+    .filter((id) => WEAPONS[id].price > 0)
+    .map((id) => ({ id, name: WEAPONS[id].name, desc: WEAPONS[id].desc, price: WEAPONS[id].price, level: WEAPONS[id].level, weapon: true })) },
 };
 
 // ---------- HELPERS ----------
@@ -131,6 +154,7 @@ const CLEAR_AREAS = [
   { x1: 97, y1: 56, x2: 112, y2: 69 },  // ember boss arena
   { x1: 12, y1: 12, x2: 24, y2: 24 },   // frost boss arena
   { x1: 57, y1: 75, x2: 69, y2: 85 },   // Lira's camp
+  { x1: 42, y1: 54, x2: 50, y2: 64 },   // Armorer Varg's stall
 ];
 
 function buildMap() {
@@ -244,6 +268,20 @@ function hashPw(pw, salt) {
   return crypto.scryptSync(pw, salt, 32).toString('hex');
 }
 
+// Looks are stored as small integers and clamped to the valid ranges
+function defaultLook(cls) {
+  return { ...(CLASS_LOOK[cls] || CLASS_LOOK.pyromancer) };
+}
+function cleanLook(l, cls) {
+  const d = defaultLook(cls);
+  const o = {};
+  for (const k in LOOK_COUNT) {
+    const v = Number(l && l[k]);
+    o[k] = Number.isInteger(v) && v >= 0 && v < LOOK_COUNT[k] ? v : d[k];
+  }
+  return o;
+}
+
 function handleAuth(ws, msg) {
   const user = String(msg.user || '').trim();
   const pass = String(msg.pass || '');
@@ -266,12 +304,17 @@ function handleAuth(ws, msg) {
 
   ws.userKey = key;
   const acc = accounts[key];
-  send(ws, { t: 'auth_ok', name: acc.name, hasChar: !!acc.char, cls: acc.char ? acc.char.cls : null });
+  send(ws, {
+    t: 'auth_ok', name: acc.name, hasChar: !!acc.char,
+    cls: acc.char ? acc.char.cls : null,
+    look: acc.char ? acc.char.look : null,
+  });
 }
 
 function serialize(p) {
   return {
-    cls: p.cls, lvl: p.lvl, xp: p.xp, gold: p.gold, kills: p.kills, deaths: p.deaths,
+    cls: p.cls, look: p.look, weapon: p.weapon, weapons: [...p.weapons],
+    lvl: p.lvl, xp: p.xp, gold: p.gold, kills: p.kills, deaths: p.deaths,
     bonusHp: p.bonusHp, bonusMp: p.bonusMp, power: p.power,
     owned: [...p.owned], loadout: p.loadout, quest: p.quest, questDone: p.questDone,
     slimeKills: p.slimeKills, bossKills: p.bossKills,
@@ -295,6 +338,9 @@ function restoreChar(p, c) {
   p.owned = new Set((c.owned || []).filter((id) => SPELLS[id] || id === 'ring'));
   const lo = Array.isArray(c.loadout) && c.loadout.length === 3 ? c.loadout : ['blink', null, null];
   p.loadout = lo.map((id, i) => (i === 0 ? 'blink' : (id && SPELLS[id] ? id : null)));
+  p.weapons = new Set((c.weapons || []).filter((id) => WEAPONS[id]));
+  p.weapons.add(DEFAULT_WEAPON);
+  p.weapon = p.weapons.has(c.weapon) ? c.weapon : DEFAULT_WEAPON;
   p.quest = c.quest && QUESTS[c.quest.id] ? c.quest : null;
   p.questDone = c.questDone || [];
   p.slimeKills = c.slimeKills || 0;
@@ -340,6 +386,7 @@ function createPlayer(id, ws, name, cls) {
   const c = CLASSES[cls];
   return {
     id, ws, name, cls, key: null,
+    look: defaultLook(cls), weapon: DEFAULT_WEAPON, weapons: new Set([DEFAULT_WEAPON]),
     x: SPAWN.x + 0.5, y: SPAWN.y + 0.5,
     xp: 0, lvl: 1, kills: 0, deaths: 0, gold: 60,
     hp: c.hp, mp: c.mp, mhp: c.hp, mmp: c.mp, bonusHp: 0, bonusMp: 0,
@@ -625,6 +672,22 @@ function equip(p, spellId) {
   else p.loadout[2] = spellId;
 }
 
+// The main attack uses the equipped weapon's damage, speed, cooldown, and color
+function spellFor(p, spellId, key) {
+  const base = SPELLS[spellId];
+  if (key !== 'p' || base.kind !== 'bolt') return base;
+  const w = WEAPONS[p.weapon] || WEAPONS[DEFAULT_WEAPON];
+  return {
+    ...base,
+    dmg: Math.round(base.dmg * w.dmg),
+    cd: round(base.cd * w.cd),
+    speed: base.speed * w.speed,
+    color: w.color || base.color,
+    slow: w.slow || base.slow || 0,
+    root: w.root || base.root || 0,
+  };
+}
+
 function cast(p, slot, ax, ay) {
   if (p.dead) return;
   let spellId, key;
@@ -638,7 +701,7 @@ function cast(p, slot, ax, ay) {
     key = 'k' + i;
     if (!spellId) return notify(p, 'Nothing equipped in that slot. Buy spells from Sage Elowen.');
   }
-  const s = SPELLS[spellId];
+  const s = spellFor(p, spellId, key);
   if (p.cd[key] > 0) return;
   if (p.mp < s.cost) return notify(p, 'Not enough mana');
   const harmful = ['bolt', 'nova', 'dash', 'trap', 'strike', 'chain', 'zone'].includes(s.kind);
@@ -746,17 +809,34 @@ function chat(p, raw) {
   chatOut.push({ n: p.name, c: CLASSES[p.cls].color, text });
 }
 
-// ---------- SHOP ----------
+// ---------- SHOPS ----------
+function nearShop(p, key, max = 3) {
+  const sh = SHOP[key];
+  return dist(p.x, p.y, sh.x + 0.5, sh.y + 0.5) <= max;
+}
+
 function buy(p, itemId) {
   if (p.dead) return;
-  let item = null, shop = null;
-  for (const sh of Object.values(SHOP)) {
-    const found = sh.items.find((i) => i.id === itemId);
-    if (found) { item = found; shop = sh; break; }
+  let item = null, shopKey = null;
+  for (const k of Object.keys(SHOP)) {
+    const found = SHOP[k].items.find((i) => i.id === itemId);
+    if (found) { item = found; shopKey = k; break; }
   }
   if (!item) return;
-  if (dist(p.x, p.y, shop.x + 0.5, shop.y + 0.5) > 3) return notify(p, 'Walk closer to the shopkeeper');
+  if (!nearShop(p, shopKey)) return notify(p, 'Walk closer to the shopkeeper');
   if (item.level && p.lvl < item.level) return notify(p, `Requires level ${item.level}`);
+
+  if (item.weapon) {
+    if (p.weapons.has(item.id)) return notify(p, 'You already own that weapon. Equip it below.');
+    if (p.gold < item.price) return notify(p, 'Not enough gold');
+    p.gold -= item.price;
+    p.weapons.add(item.id);
+    p.weapon = item.id;
+    notify(p, `Purchased and equipped ${item.name}`);
+    saveChar(p);
+    return;
+  }
+
   if (!item.repeat && p.owned.has(item.id)) return notify(p, 'You already have that');
   if (p.gold < item.price) return notify(p, 'Not enough gold');
 
@@ -776,12 +856,19 @@ function buy(p, itemId) {
 function equipSpell(p, itemId, slot) {
   if (p.dead || !p.owned.has(itemId) || !SPELLS[itemId]) return;
   if (slot !== 1 && slot !== 2) return;
-  const sh = SHOP.elowen;
-  if (dist(p.x, p.y, sh.x + 0.5, sh.y + 0.5) > 3) return notify(p, 'Visit Sage Elowen to change spells');
+  if (!nearShop(p, 'elowen')) return notify(p, 'Visit Sage Elowen to change spells');
   const other = p.loadout.indexOf(itemId);
   if (other > 0 && other !== slot) p.loadout[other] = p.loadout[slot];
   p.loadout[slot] = itemId;
   notify(p, `${SPELLS[itemId].name} equipped`);
+  saveChar(p);
+}
+
+function equipWeapon(p, id) {
+  if (p.dead || !WEAPONS[id] || !p.weapons.has(id)) return;
+  if (!nearShop(p, 'varg')) return notify(p, 'Visit Armorer Varg to switch weapons');
+  p.weapon = id;
+  notify(p, `${WEAPONS[id].name} equipped`);
   saveChar(p);
 }
 
@@ -935,6 +1022,7 @@ function publicInfo(p) {
   const t = time();
   return {
     id: p.id, name: p.name, cls: p.cls, lvl: p.lvl, kills: p.kills,
+    look: p.look, weapon: p.weapon,
     x: round(p.x), y: round(p.y), hp: Math.ceil(p.hp), mhp: p.mhp, dead: p.dead,
     slowed: t < p.slowUntil, rooted: t < p.rootUntil, stone: t < p.stoneUntil,
     shield: t < p.shieldUntil ? Math.ceil(p.shieldHp) : 0,
@@ -948,6 +1036,7 @@ function selfInfo(p) {
     need: p.lvl >= MAX_LEVEL ? 0 : p.lvl * 100,
     gold: p.gold, power: round(p.power),
     owned: [...p.owned], loadout: p.loadout, cd: p.cd,
+    weapons: [...p.weapons],
     respawnIn: Math.max(0, round(p.respawnAt - time())),
     quest: questInfo(p), questDone: p.questDone,
   };
@@ -1006,14 +1095,16 @@ function joinGame(ws, msg) {
   const p = createPlayer(id, ws, acc.name, cls);
   p.key = ws.userKey;
   if (acc.char) restoreChar(p, acc.char);
+  // a look sent from the main menu replaces the saved one
+  p.look = cleanLook(msg.look || (acc.char && acc.char.look), cls);
   recalc(p);
   ws.player = p;
   players.set(id, p);
   onlineKeys.add(p.key);
-  if (!acc.char) saveChar(p);
+  saveChar(p);
   send(ws, {
     t: 'welcome', id, map: mapRows, mapW: MAP_W, mapH: MAP_H,
-    town: TOWN, shops: SHOP, spells: SPELLS, classes: CLASSES, lira: LIRA,
+    town: TOWN, shops: SHOP, spells: SPELLS, classes: CLASSES, lira: LIRA, weapons: WEAPONS,
     bosses: Object.fromEntries(BOSS_KEYS.map((k) => [k, { name: BOSSES[k].name, color: BOSSES[k].color, mhp: BOSSES[k].hp }])),
   });
   events.push(`${acc.name} the ${CLASSES[cls].name} entered the realm`);
@@ -1067,6 +1158,9 @@ wss.on('connection', (ws) => {
         break;
       case 'equip':
         equipSpell(p, String(msg.item), Number(msg.slot));
+        break;
+      case 'weapon':
+        equipWeapon(p, String(msg.item));
         break;
       case 'quest':
         questCmd(p, String(msg.action));

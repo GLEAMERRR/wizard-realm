@@ -36,8 +36,8 @@
   #ltext { color: var(--gold); }
   .tip { font-size: 13px; opacity: .85; max-width: 480px; min-height: 40px; }
 
-  /* login */
-  .card { background: var(--panel); border: 4px solid var(--edge); box-shadow: 0 0 0 4px #000, 0 0 40px rgba(255, 200, 90, .15); padding: 24px; width: min(700px, 94vw); text-align: center; position: relative; }
+  /* login + main menu */
+  .card { background: var(--panel); border: 4px solid var(--edge); box-shadow: 0 0 0 4px #000, 0 0 40px rgba(255, 200, 90, .15); padding: 24px; width: min(820px, 96vw); text-align: center; position: relative; }
   .card h2 { margin: 0 0 10px; }
   .sub, .help { font-size: 13px; opacity: .85; margin: 8px 0; }
   input { font: inherit; background: #0d0a18; color: var(--ink); border: 3px solid var(--edge); outline: none; }
@@ -46,12 +46,22 @@
   .row2 { display: flex; gap: 10px; margin-top: 10px; }
   .row2 button { flex: 1; }
   #authErr { color: #ff7b7b; font-size: 13px; min-height: 20px; margin: 10px 0 0; }
-  #classes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
-  .cls { border: 3px solid #3b3050; background: #140f24; padding: 10px; cursor: pointer; display: flex; align-items: center; gap: 12px; text-align: left; transition: transform .1s; }
+  .menuBody { display: flex; gap: 18px; text-align: left; align-items: flex-start; margin-top: 10px; }
+  .stage { width: 220px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 8px; background: radial-gradient(ellipse at 50% 80%, #2b5a2a 0%, #14261a 70%, #0c0a18 100%); border: 3px solid #000; box-shadow: 0 0 0 2px var(--edge); padding: 12px 10px; }
+  #preview { width: 180px; height: 220px; image-rendering: pixelated; }
+  .menuRight { flex: 1; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .menuRight .lab { font-size: 9px; color: var(--gold); margin-bottom: 4px; }
+  #classes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .cls { border: 3px solid #3b3050; background: #140f24; padding: 8px; cursor: pointer; display: flex; align-items: center; gap: 10px; text-align: left; transition: transform .1s; }
   .cls:hover { transform: translateY(-2px); }
   .cls.sel { border-color: var(--gold); box-shadow: 0 0 0 2px #000, 0 0 16px rgba(255, 216, 107, .35); }
-  .cls canvas { width: 56px; height: 56px; image-rendering: pixelated; flex: none; }
-  .cls small { display: block; font-size: 12px; opacity: .85; margin-top: 4px; }
+  .cls canvas { width: 48px; height: 48px; image-rendering: pixelated; flex: none; }
+  .cls small { display: block; font-size: 11px; opacity: .85; margin-top: 3px; }
+  .lrow { display: flex; align-items: center; gap: 8px; }
+  .lrow .lab2 { width: 110px; font-family: 'Press Start 2P', monospace; font-size: 8px; color: #e8dcc0; }
+  .lrow .val { flex: 1; text-align: center; font-size: 12px; display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 120px; }
+  .lrow button { font-size: 9px; padding: 6px 10px; box-shadow: 0 3px 0 #000; }
+  .sw { width: 18px; height: 18px; border: 2px solid #000; display: inline-block; }
 
   /* buttons */
   button { font-family: 'Press Start 2P', monospace; font-size: 10px; background: linear-gradient(#5a3f8a, #3b2b5c); color: #fff; border: 3px solid var(--edge); padding: 12px 14px; cursor: pointer; box-shadow: 0 5px 0 #000; pointer-events: auto; transition: filter .1s; }
@@ -187,10 +197,29 @@
       </div>
       <p id="authErr"></p>
     </div>
-    <div id="classBox" class="hidden">
-      <p class="sub">Choose your wizard class. This can't be changed later.</p>
-      <div id="classes"></div>
-      <button id="play" class="wide">BEGIN ADVENTURE</button>
+    <div id="menu" class="hidden">
+      <div class="pix tiny" id="menuTitle" style="color:var(--gold)">CHARACTER</div>
+      <div class="menuBody">
+        <div class="stage">
+          <canvas id="preview" width="180" height="220"></canvas>
+          <div id="previewName" class="pix tiny"></div>
+          <div id="previewInfo" class="tiny2"></div>
+        </div>
+        <div class="menuRight">
+          <div id="menuClassRow" class="hidden">
+            <div class="pix lab">CLASS</div>
+            <div id="classes"></div>
+          </div>
+          <div>
+            <div class="pix lab">APPEARANCE</div>
+            <div id="lookRows" style="display:flex;flex-direction:column;gap:8px"></div>
+          </div>
+          <div class="row2">
+            <button id="menuBack">BACK</button>
+            <button id="menuGo">ENTER REALM</button>
+          </div>
+        </div>
+      </div>
     </div>
     <p class="help">WASD move &middot; Click or SPACE cast &middot; 1 2 3 skills &middot; E talk &middot; ENTER chat</p>
   </div>
@@ -262,15 +291,37 @@
 const Z = 3, TILE = 16, PX = TILE * Z;
 const T = { GRASS: 0, TREE: 1, WATER: 2, COBBLE: 3, WALL: 4, SAND: 5, FLOWER: 6, ROCK: 7, ROAD: 8, TALL: 9 };
 const CLASS_UI = {
-  pyromancer:  { name: 'Pyromancer',    color: '#ff5a1f', hat: '#7a1a00', blurb: 'Fireballs burn hard. Glass cannon.' },
-  cryomancer:  { name: 'Cryomancer',    color: '#3fb8ff', hat: '#153f6e', blurb: 'Frost slows foes. Tough and steady.' },
-  stormcaller: { name: 'Stormcaller',   color: '#ffe14a', hat: '#5c4a00', blurb: 'Fastest casts. Burns mana quickly.' },
-  druid:       { name: 'Verdant Druid', color: '#4cd94c', hat: '#174d17', blurb: 'Thorns root foes. Sturdiest of all.' },
+  pyromancer:  { name: 'Pyromancer',    color: '#ff5a1f', blurb: 'Fireballs burn hard. Glass cannon.' },
+  cryomancer:  { name: 'Cryomancer',    color: '#3fb8ff', blurb: 'Frost slows foes. Tough and steady.' },
+  stormcaller: { name: 'Stormcaller',   color: '#ffe14a', blurb: 'Fastest casts. Burns mana quickly.' },
+  druid:       { name: 'Verdant Druid', color: '#4cd94c', blurb: 'Thorns root foes. Sturdiest of all.' },
 };
-const WIZ_BODY = [
-  '...HH...', '..HHHH..', '.HHHHHH.', 'HHHHHHHH', '..ssss..', '..eses..',
-  '..ssss..', '.rrrrrr.', 'rrrRRrrr', 'rrRrrRrr', 'rrrrrrrr',
+// Must match the server's CLASS_LOOK and option lists
+const CLASS_LOOK = {
+  pyromancer:  { skin: 0, robe: 0, hat: 0, hs: 0, eyes: 0 },
+  cryomancer:  { skin: 0, robe: 1, hat: 1, hs: 0, eyes: 1 },
+  stormcaller: { skin: 0, robe: 2, hat: 2, hs: 0, eyes: 2 },
+  druid:       { skin: 0, robe: 3, hat: 3, hs: 0, eyes: 3 },
+};
+const SKINS = ['#f2c49b', '#e0a878', '#c98a5a', '#8d5a3b', '#f7dcc0'];
+const ROBES = ['#ff5a1f', '#3fb8ff', '#ffe14a', '#4cd94c', '#9a4fd1', '#2b2b3a', '#f5f0e6', '#c9a24a'];
+const HATS = ['#7a1a00', '#153f6e', '#5c4a00', '#174d17', '#3b1a5c', '#1a1a1a', '#e6e0d0'];
+const EYES = ['#111111', '#2a6fd6', '#2aa84a', '#b8861b', '#9a3ba8'];
+const HAT_NAMES = ['Pointed', 'Brim', 'Hood'];
+const LOOK_KEYS = ['skin', 'robe', 'hat', 'hs', 'eyes'];
+const LOOK_LABELS = { skin: 'Skin', robe: 'Robe', hat: 'Hat Color', hs: 'Hat Style', eyes: 'Eyes' };
+const LOOK_COUNT = { skin: 5, robe: 8, hat: 7, hs: 3, eyes: 5 };
+const LOOK_LISTS = { skin: SKINS, robe: ROBES, hat: HATS, eyes: EYES };
+// Hat shapes for the top four rows of the wizard; the lower body is shared
+const HAT_ROWS = [
+  ['...HH...', '..HHHH..', '.HHHHHH.', 'HHHHHHHH'],
+  ['...HH...', '.HHHHHH.', 'HHHHHHHH', 'HHHHHHHH'],
+  ['..HHHH..', '.HHHHHH.', '.HHHHHH.', 'HHHHHHHH'],
 ];
+const BODY_LOWER = ['..ssss..', '..eses..', '..ssss..', '.rrrrrr.', 'rrrRRrrr', 'rrRrrRrr', 'rrrrrrrr'];
+const bodyArtCache = [0, 1, 2].map((hs) => [...HAT_ROWS[hs], ...BODY_LOWER]);
+const bodyArt = (hs) => bodyArtCache[hs];
+const WIZ_BODY = bodyArt(0);
 const WHITE_PAL = { H: '#ffffff', r: '#ffffff', R: '#e6e6e6', s: '#ffffff', e: '#ffffff' };
 const LIRA_PAL = { H: '#3b5a3b', r: '#4a8f5a', R: '#2f5a3b', s: '#f2c49b', e: '#111' };
 const SLIME_ART = ['..gg..', '.gggg.', 'gegegg', 'gggggg', '.gggg.'];
@@ -312,9 +363,9 @@ const FLOWER_COL = ['#ff8fb1', '#ffe066', '#ffffff', '#c59bff'];
 const MINI_COL = { 0: [79, 154, 60], 1: [30, 95, 40], 2: [44, 108, 176], 3: [160, 150, 138], 4: [110, 108, 118], 5: [217, 196, 131], 6: [100, 170, 80], 7: [110, 110, 120], 8: [176, 138, 88], 9: [62, 127, 46] };
 const LANTERNS = [[54, 54], [66, 54], [54, 66], [66, 66]];
 const TIPS = [
-  'Create an account to keep your wizard, gold, and spells.',
+  'Customize your wizard in the main menu. Your look is saved to your account.',
+  'Armorer Varg sells staffs and wands. Stronger weapons hit harder and cast faster.',
   'Lira in the south has a quest for brave wizards. Press E to talk.',
-  'Stand inside the town hall to stay safe from other wizards.',
   'Two bosses roam the realm: the Ember Warden in the east, and the Frost Colossus in the north-west.',
   'Press ENTER to chat with other wizards.',
   'Hold the mouse button to keep casting.',
@@ -332,6 +383,7 @@ const TUT_STEPS = [
 const SHOP_GREETS = {
   alchemy: 'Fresh potions, bubbling hot! Care to try one, dear?',
   smith: 'Steel that sings! What shall I forge for you today?',
+  armory: 'Oak, ember, and starlight. Which weapon suits your magic?',
   sage: 'Knowledge costs gold, young wizard. Choose your spells wisely.',
 };
 
@@ -343,15 +395,16 @@ const hud = $('hud'), shopEl = $('shop'), shopGrid = $('shopGrid');
 const toastEl = $('toast'), skillsEl = $('skills'), deadEl = $('dead'), promptEl = $('prompt');
 const loaderEl = $('loader'), lbar = $('lbar'), ltext = $('ltext'), ltip = $('ltip'), lcancel = $('lcancel');
 const chatlog = $('chatlog'), chatin = $('chatin');
+const previewCv = $('preview'), pctx = previewCv.getContext('2d');
 
 let ws = null, W = null, myId = null, me = null, ready = false, pendingAuth = null, chosen = 'pyromancer';
+let menuLook = null, menuCls = 'pyromancer', menuNew = false, menuUser = '';
 let state = { players: [], proj: [], slimes: [], bosses: [], pend: [], traps: [], zones: [], fx: [], ev: [], ch: [], casts: [] };
 let grid = null, terrain = null, props = [], miniBase = null, vignette = null;
-let shopKey = null, shopCards = new Map(), typeTimer = null, goldShown = 0, questOpen = false;
-let mouseX = 0, mouseY = 0, mouseDown = false, portraitCls = null;
+let shopKey = null, shopCards = new Map(), goldShown = 0, questOpen = false;
+let mouseX = 0, mouseY = 0, mouseDown = false, portraitKey = null;
 let chatOpen = false, lastFrame = performance.now(), connectTimeout = null, tipTimer = null;
 let pred = null, shake = 0, prevLvl = null, prevGold = null, cam = { x: 60.5, y: 60.5 }, lastCam = null, curOff = { x: 0, y: 0 };
-let questTypeTimer = null;
 const keys = new Set();
 const disp = {}, anims = new Map(), castFx = new Map(), projView = new Map();
 const particles = [], floats = [], fxClient = [], chatLines = [], trails = [];
@@ -360,6 +413,7 @@ const prevPlayers = new Map(), prevSlimes = new Map();
 const bossVis = {};
 const tut = { active: false, step: 0, snap: null, casts: 0, blinked: false, shop: false, chatted: false };
 const flies = Array.from({ length: 40 }, () => ({ x: null, y: 0, ph: Math.random() * 6.28, sp: 0.3 + Math.random() * 0.4, r: Math.random() * 6.28 }));
+const speechTimer = { t: null }, questTimer = { t: null };
 
 // ============ UTIL ============
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -424,7 +478,23 @@ function typeInto(elId, text, timerRef) {
     if (i >= text.length) clearInterval(timerRef.t);
   }, 28);
 }
-const speechTimer = { t: null }, questTimer = { t: null };
+function defaultLookC(cls) { return { ...(CLASS_LOOK[cls] || CLASS_LOOK.pyromancer) }; }
+function cleanLookC(l, cls) {
+  const d = defaultLookC(cls), o = {};
+  for (const k of LOOK_KEYS) {
+    const v = Number(l && l[k]);
+    o[k] = Number.isInteger(v) && v >= 0 && v < LOOK_COUNT[k] ? v : d[k];
+  }
+  return o;
+}
+function lookPal(look) {
+  return { H: HATS[look.hat], r: ROBES[look.robe], R: shade(ROBES[look.robe], 0.6), s: SKINS[look.skin], e: EYES[look.eyes] };
+}
+function lookKey(look) { return `L${look.skin}${look.robe}${look.hat}${look.hs}${look.eyes}`; }
+function weaponColor(p) {
+  const w = W && W.weapons ? W.weapons[p.weapon] : null;
+  return (w && w.color) || CLASS_UI[p.cls].color;
+}
 
 // ============ CHAT ============
 function addChat(line) {
@@ -455,7 +525,7 @@ function submitChat() {
   closeChat();
 }
 
-// ============ LOADER + LOGIN ============
+// ============ LOADER ============
 function setLoad(pct, text) {
   lbar.style.width = pct + '%';
   ltext.textContent = text;
@@ -482,21 +552,7 @@ function showLoadError(msg) {
 }
 lcancel.onclick = () => location.reload();
 
-const classBox = $('classes');
-classBox.innerHTML = Object.keys(CLASS_UI).map((id) => {
-  const c = CLASS_UI[id];
-  return `<div class="cls" data-id="${id}">
-    <canvas width="56" height="56" data-p="${id}"></canvas>
-    <div><b class="pix tiny" style="color:${c.color}">${c.name}</b><small>${c.blurb}</small></div></div>`;
-}).join('');
-function markChosen() {
-  classBox.querySelectorAll('.cls').forEach((el) => el.classList.toggle('sel', el.dataset.id === chosen));
-}
-classBox.querySelectorAll('.cls').forEach((el) => {
-  el.onclick = () => { chosen = el.dataset.id; markChosen(); };
-});
-markChosen();
-
+// ============ LOGIN + MAIN MENU ============
 function setAuthErr(text) { $('authErr').textContent = text; }
 function connect() {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
@@ -524,14 +580,19 @@ function doAuth(mode) {
   if (ws && ws.readyState === 1) {
     ws.send(JSON.stringify({ t: 'auth', ...pendingAuth }));
     pendingAuth = null;
-  } else if (!ws) {
+  } else if (!ws || ws.readyState === 3) {
     connect();
   }
 }
 $('btnLogin').onclick = () => doAuth('login');
 $('btnRegister').onclick = () => doAuth('register');
 $('pass').addEventListener('keydown', (e) => { if (e.key === 'Enter') doAuth('login'); });
-$('play').onclick = () => beginJoin();
+$('menuGo').onclick = () => beginJoin();
+$('menuBack').onclick = () => {
+  $('menu').classList.add('hidden');
+  $('authBox').classList.remove('hidden');
+  setAuthErr('');
+};
 $('shopClose').onclick = closeShop;
 $('helpBtn').onclick = () => startTutorial();
 $('tutNext').onclick = () => endTutorial();
@@ -542,15 +603,85 @@ $('qAct').onclick = () => {
   closeQuest();
 };
 
+// The class grid and appearance rows live in the menu for both new and returning wizards
+const classBox = $('classes');
+classBox.innerHTML = Object.keys(CLASS_UI).map((id) => {
+  const c = CLASS_UI[id];
+  return `<div class="cls" data-id="${id}">
+    <canvas width="48" height="48" data-p="${id}"></canvas>
+    <div><b class="pix tiny" style="color:${c.color}">${c.name}</b><small>${c.blurb}</small></div></div>`;
+}).join('');
+classBox.querySelectorAll('.cls').forEach((el) => {
+  el.onclick = () => {
+    chosen = menuCls = el.dataset.id;
+    if (menuNew) menuLook = defaultLookC(menuCls);
+    markChosen();
+    renderLookRows();
+  };
+});
+function markChosen() {
+  classBox.querySelectorAll('.cls').forEach((el) => el.classList.toggle('sel', el.dataset.id === menuCls));
+}
+
+function renderLookRows() {
+  const rows = $('lookRows');
+  rows.innerHTML = LOOK_KEYS.map((k) => {
+    let val;
+    if (LOOK_LISTS[k]) {
+      val = `<span class="sw" style="background:${LOOK_LISTS[k][menuLook[k]]}"></span><span>${menuLook[k] + 1}/${LOOK_COUNT[k]}</span>`;
+    } else {
+      val = `<span>${HAT_NAMES[menuLook[k]]}</span>`;
+    }
+    return `<div class="lrow">
+      <div class="lab2">${LOOK_LABELS[k]}</div>
+      <button data-k="${k}" data-d="-1">&lt;</button>
+      <div class="val">${val}</div>
+      <button data-k="${k}" data-d="1">&gt;</button>
+    </div>`;
+  }).join('');
+  rows.querySelectorAll('button').forEach((b) => {
+    b.onclick = () => {
+      const k = b.dataset.k, d = Number(b.dataset.d);
+      menuLook[k] = (menuLook[k] + d + LOOK_COUNT[k]) % LOOK_COUNT[k];
+      renderLookRows();
+    };
+  });
+  $('previewName').textContent = menuUser.toUpperCase();
+  $('previewInfo').textContent = CLASS_UI[menuCls].name;
+}
+
+function openMenu(hasChar, cls, look) {
+  menuNew = !hasChar;
+  menuCls = cls || chosen;
+  chosen = menuCls;
+  menuLook = cleanLookC(look, menuCls);
+  $('authBox').classList.add('hidden');
+  $('menu').classList.remove('hidden');
+  $('menuClassRow').classList.toggle('hidden', !menuNew);
+  $('menuGo').textContent = menuNew ? 'BEGIN ADVENTURE' : 'ENTER REALM';
+  $('menuTitle').textContent = menuNew ? 'CREATE YOUR WIZARD' : 'YOUR WIZARD';
+  classBox.querySelectorAll('canvas[data-p]').forEach((c) => drawPortrait(c, defaultLookC(c.dataset.p), CLASS_UI[c.dataset.p].color, 2));
+  markChosen();
+  renderLookRows();
+}
+
+function drawPreview(now) {
+  const g = pctx, w = previewCv.width, h = previewCv.height, t = now / 1000;
+  g.clearRect(0, 0, w, h);
+  g.fillStyle = '#2d5a2a';
+  g.fillRect(0, 170, w, 50);
+  g.fillStyle = 'rgba(0,0,0,.25)';
+  g.fillRect(0, 170, w, 3);
+  drawWizard(g, {
+    look: menuLook, color: CLASS_UI[menuCls].color, z: 5,
+    x: w / 2, y: 190, phase: t * 3.6, moving: true, speed: 3.6, facing: 1, t, seed: 2, casting: 0,
+  });
+}
+
 function handleAuthOk(m) {
+  menuUser = m.name;
   try { localStorage.setItem('wr_user', m.name); } catch (e) {}
-  if (m.hasChar) {
-    beginJoin();
-  } else {
-    $('authBox').classList.add('hidden');
-    $('classBox').classList.remove('hidden');
-    classBox.querySelectorAll('canvas[data-p]').forEach((c) => drawPortrait(c, c.dataset.p, 2));
-  }
+  openMenu(m.hasChar, m.cls, m.look);
 }
 
 function beginJoin() {
@@ -561,7 +692,7 @@ function beginJoin() {
   connectTimeout = setTimeout(() => {
     if (!ready) showLoadError('THE REALM IS NOT RESPONDING. TRY REFRESHING.');
   }, 10000);
-  send({ t: 'join', cls: chosen });
+  send({ t: 'join', cls: menuCls, look: menuLook });
 }
 
 async function boot() {
@@ -571,7 +702,7 @@ async function boot() {
   await Promise.race([document.fonts ? document.fonts.ready : sleep(0), sleep(1500)]);
   setLoad(35, 'WEAVING WIZARD SPRITES');
   await sleep(120);
-  for (const c of Object.keys(CLASS_UI)) spriteCanvas(`wiz:${c}:${Z}`, WIZ_BODY, wizPal(c), Z);
+  for (const hs of [0, 1, 2]) spriteCanvas(`L0000${hs}:${Z}`, bodyArt(hs), lookPal(defaultLookC('pyromancer')), Z);
   setLoad(70, 'GATHERING SHOPKEEPERS');
   await sleep(150);
   setLoad(100, 'READY');
@@ -663,10 +794,6 @@ function spriteCanvas(key, art, pal, z) {
   spriteCache.set(key, c);
   return c;
 }
-function wizPal(cls) {
-  const c = CLASS_UI[cls];
-  return { H: c.hat, r: c.color, R: shade(c.color, 0.6), s: '#f2c49b', e: '#111' };
-}
 function nameTag(g, text, x, y, color) {
   g.font = '11px "Press Start 2P", monospace';
   g.textAlign = 'center';
@@ -684,24 +811,31 @@ function drawArm(g, x, y, z, robe, skin) {
 }
 
 // Draws a wizard with its feet at (o.x, o.y).
-// o: cls|key, pal, color, x, y, z, phase, moving, facing, t, seed, casting, hurt, fall, spawn, dead, name, lvl, hp, mhp, shield, stone
+// Either o.look (appearance from the menu), o.cls (default look for a class), or o.key + o.pal (fixed NPCs).
+// Other options: color (staff orb), phase, moving, speed (tiles/s), facing, t, seed, casting, hurt, fall, spawn,
+// dead, name, lvl, hp, mhp, shield, stone, z.
 function drawWizard(g, o) {
   const z = o.z || Z;
-  const key = o.cls ? 'wiz:' + o.cls : o.key;
-  const body = spriteCanvas(`${key}:${z}`, WIZ_BODY, o.pal, z);
-  const color = o.color || CLASS_UI[o.cls].color;
-  const pal = o.pal;
+  const look = o.look || (o.cls ? defaultLookC(o.cls) : null);
+  const key = look ? lookKey(look) : o.key;
+  const art = look ? bodyArt(look.hs) : WIZ_BODY;
+  const pal = look ? lookPal(look) : o.pal;
+  const body = spriteCanvas(`${key}:${z}`, art, pal, z);
+  const color = o.color || (o.cls ? CLASS_UI[o.cls].color : '#ffffff');
   const ph = o.phase || 0, mv = o.moving ? 1 : 0;
+  // run amount: 0 when walking, rising to 1 as speed goes past about 4 tiles per second
+  const run = mv ? clamp(((o.speed || 0) - 2.8) / 1.4, 0, 1) : 0;
   const step = Math.sin(ph * Math.PI) * mv;
   const breath = Math.sin(o.t * 2.2 + (o.seed || 0));
   const cast = o.casting || 0, hurt = o.hurt || 0, fall = o.fall || 0;
   const spawn = o.spawn == null ? 1 : o.spawn;
   const alpha = (o.dead ? 0.35 : 1) * spawn * (1 - fall * 0.45);
-  const bob = Math.round(mv ? -Math.abs(step) * z : (breath > 0.4 ? -z * 0.5 : 0));
+  const bob = Math.round(mv ? -Math.abs(step) * z * (1 + run * 0.5) : (breath > 0.4 ? -z * 0.5 : 0));
   const top = -12 * z + bob;
   const face = o.facing < 0 ? -1 : 1;
   const raise = Math.round(cast * 4 * z);
-  const armSwing = Math.round(step * z * 1.2);
+  const armSwing = Math.round(step * z * 1.2 * (1 + run * 0.8));
+  const lean = mv ? step * 0.05 - run * 0.16 : 0;
 
   g.save();
   g.globalAlpha = 0.3 * alpha;
@@ -715,7 +849,7 @@ function drawWizard(g, o) {
   g.translate(Math.round(o.x), Math.round(o.y));
   g.rotate(fall * (Math.PI / 2) * face);
   g.scale(face, 1 + (mv ? 0 : breath * 0.015));
-  g.transform(1, 0, mv ? step * 0.05 : 0, 1, 0, 0);
+  g.transform(1, 0, lean, 1, 0, 0);
   g.globalAlpha = alpha;
 
   if (cast > 0) {
@@ -729,17 +863,18 @@ function drawWizard(g, o) {
     g.restore();
   }
 
-  drawArm(g, -5 * z, top + 6 * z - armSwing - raise, z, pal.R, '#f2c49b');
+  drawArm(g, -5 * z, top + 6 * z - armSwing - raise, z, pal.R, pal.s);
   g.drawImage(body, -4 * z, top);
 
-  const liftL = mv ? Math.round(Math.max(0, step) * z) : 0;
-  const liftR = mv ? Math.round(Math.max(0, -step) * z) : 0;
-  const fwd = Math.round(step * z * 0.5);
+  const liftMul = 1 + run * 0.6;
+  const liftL = mv ? Math.round(Math.max(0, step) * z * liftMul) : 0;
+  const liftR = mv ? Math.round(Math.max(0, -step) * z * liftMul) : 0;
+  const fwd = Math.round(step * z * 0.5 * (1 + run));
   g.fillStyle = '#2b1b10';
   g.fillRect(-2 * z + fwd, -z + bob - liftL, 2 * z, z);
   g.fillRect(z - fwd, -z + bob - liftR, 2 * z, z);
 
-  drawArm(g, 4 * z, top + 6 * z + armSwing - raise, z, pal.r, '#f2c49b');
+  drawArm(g, 4 * z, top + 6 * z + armSwing - raise, z, pal.r, pal.s);
 
   g.fillStyle = '#8b5a2b';
   g.fillRect(4 * z, top + 3 * z - raise, z, 9 * z);
@@ -753,7 +888,7 @@ function drawWizard(g, o) {
   g.fillRect(4 * z, top + 2 * z - raise, z, z);
 
   if (hurt > 0) {
-    const wh = spriteCanvas(`white:${key}:${z}`, WIZ_BODY, WHITE_PAL, z);
+    const wh = spriteCanvas(`white:${key}:${z}`, art, WHITE_PAL, z);
     g.globalAlpha = hurt * 0.85 * alpha;
     g.drawImage(wh, -4 * z, top);
   }
@@ -793,11 +928,11 @@ function drawWizard(g, o) {
   }
 }
 
-function drawPortrait(el, cls, z) {
+function drawPortrait(el, look, color, z) {
   const g = el.getContext('2d');
   g.clearRect(0, 0, el.width, el.height);
   drawWizard(g, {
-    cls, pal: wizPal(cls), color: CLASS_UI[cls].color, z,
+    look, color, z,
     x: el.width / 2, y: el.height - 6, phase: 0, moving: false, facing: 1, t: 0, seed: 0, casting: 0,
   });
 }
@@ -892,7 +1027,90 @@ function drawProp(g, pr, offX, offY, t) {
   }
 }
 
-// Shop stall: striped canopy with scallops, poles, and a hanging sign
+// The town fountain: the spawn plaza
+function drawFountain(g, offX, offY, t) {
+  const cx = Math.round(60.5 * PX + offX), cy = Math.round(60.5 * PX + offY);
+  g.fillStyle = 'rgba(0,0,0,.25)';
+  g.beginPath(); g.ellipse(cx, cy + 6, 58, 26, 0, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#8a8a96';
+  g.beginPath(); g.ellipse(cx, cy, 52, 24, 0, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#6d6d7a';
+  g.beginPath(); g.ellipse(cx, cy, 46, 20, 0, 0, Math.PI * 2); g.fill();
+  const wg = g.createRadialGradient(cx, cy, 4, cx, cy, 42);
+  wg.addColorStop(0, '#8fd8ff');
+  wg.addColorStop(1, '#2b7fc8');
+  g.fillStyle = wg;
+  g.beginPath(); g.ellipse(cx, cy, 42, 17, 0, 0, Math.PI * 2); g.fill();
+  for (let i = 0; i < 2; i++) {
+    const k = (t * 0.6 + i * 0.5) % 1;
+    g.globalAlpha = (1 - k) * 0.6;
+    g.strokeStyle = '#e8f8ff';
+    g.lineWidth = 2;
+    g.beginPath(); g.ellipse(cx, cy, 8 + k * 34, 3 + k * 12, 0, 0, Math.PI * 2); g.stroke();
+  }
+  g.globalAlpha = 1;
+  g.fillStyle = '#a8a8b8';
+  g.fillRect(cx - 5, cy - 34, 10, 26);
+  g.fillStyle = '#c4c4d2';
+  g.beginPath(); g.ellipse(cx, cy - 34, 14, 5, 0, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#8fd8ff';
+  g.beginPath(); g.ellipse(cx, cy - 36, 4, 2, 0, 0, Math.PI * 2); g.fill();
+  if (Math.random() < 0.5) burst(60.5, 59.8, '#bfe9ff', 1, 1.2, 2, 1.4);
+}
+
+// Light column and rune ring when a wizard appears or respawns
+function spawnBeam(g, x, y, age) {
+  const k = clamp(age / 0.8, 0, 1);
+  g.save();
+  g.globalAlpha = (1 - k) * 0.75;
+  g.fillStyle = 'rgba(160,235,255,0.6)';
+  g.fillRect(Math.round(x) - 5, Math.round(y) - 170, 10, 170);
+  g.globalAlpha = 1 - k;
+  g.strokeStyle = '#8ff0ff';
+  g.lineWidth = 3;
+  g.beginPath(); g.ellipse(x, y, (0.6 + k * 0.8) * PX, (0.25 + k * 0.35) * PX, 0, 0, Math.PI * 2); g.stroke();
+  g.restore();
+}
+
+function drawCounter(g, sh, t) {
+  const cx = Math.round((sh.x + 0.5) * PX + curOff.x), fy = Math.round((sh.y + 1) * PX + curOff.y);
+  g.fillStyle = 'rgba(0,0,0,.3)';
+  g.fillRect(cx - 24, fy - 3, 48, 4);
+  g.fillStyle = '#5b3a1d';
+  g.fillRect(cx - 24, fy - 14, 48, 12);
+  g.fillStyle = '#7a4f28';
+  g.fillRect(cx - 24, fy - 14, 48, 2);
+  for (let i = 0; i < 4; i++) { g.fillStyle = '#4a2c12'; g.fillRect(cx - 22 + i * 12, fy - 10, 2, 8); }
+  const top = fy - 14;
+  if (sh.kind === 'alchemy') {
+    ['#5ce07a', '#4fa8ff', '#ff5c72'].forEach((c, i) => {
+      const bx = cx - 16 + i * 11;
+      g.fillStyle = c; g.fillRect(bx, top - 7, 5, 7);
+      g.fillStyle = '#e8d9b0'; g.fillRect(bx + 1, top - 9, 3, 2);
+    });
+  } else if (sh.kind === 'smith') {
+    g.fillStyle = '#3a3a44';
+    g.fillRect(cx - 8, top - 6, 16, 4);
+    g.fillRect(cx - 4, top - 2, 8, 2);
+    g.fillStyle = '#b9c0cc';
+    g.fillRect(cx + 10, top - 10, 2, 10);
+    g.fillStyle = '#8b5a2b'; g.fillRect(cx + 9, top, 4, 2);
+  } else if (sh.kind === 'armory') {
+    ['#ff7a2f', '#8ff0ff', '#fff26a'].forEach((c, i) => {
+      const sx = cx - 16 + i * 12;
+      g.fillStyle = '#8b5a2b'; g.fillRect(sx, top - 12, 2, 12);
+      g.fillStyle = c; g.fillRect(sx - 1, top - 14, 4, 4);
+    });
+  } else {
+    ['#9a4fd1', '#3fb8ff', '#ffe14a'].forEach((c, i) => {
+      g.fillStyle = c; g.fillRect(cx - 17 + i * 3, top - 8 + i * 2, 12, 4);
+    });
+    const flick = 2 + Math.sin(t * 12 + sh.x) * 1;
+    g.fillStyle = '#f4ecd6'; g.fillRect(cx + 12, top - 6, 3, 6);
+    g.fillStyle = '#ffb13b'; g.fillRect(cx + 12, top - 6 - flick, 3, flick);
+  }
+}
+
 function drawStall(g, sh) {
   const cx = Math.round((sh.x + 0.5) * PX + curOff.x), fy = Math.round((sh.y + 0.5) * PX + curOff.y);
   const top = fy - 58, x0 = cx - 28;
@@ -922,39 +1140,6 @@ function drawStall(g, sh) {
   g.strokeText(sh.sign, cx, top - 6);
   g.fillStyle = sh.color;
   g.fillText(sh.sign, cx, top - 6);
-}
-
-function drawCounter(g, sh, t) {
-  const cx = Math.round((sh.x + 0.5) * PX + curOff.x), fy = Math.round((sh.y + 1) * PX + curOff.y);
-  g.fillStyle = 'rgba(0,0,0,.3)';
-  g.fillRect(cx - 24, fy - 3, 48, 4);
-  g.fillStyle = '#5b3a1d';
-  g.fillRect(cx - 24, fy - 14, 48, 12);
-  g.fillStyle = '#7a4f28';
-  g.fillRect(cx - 24, fy - 14, 48, 2);
-  for (let i = 0; i < 4; i++) { g.fillStyle = '#4a2c12'; g.fillRect(cx - 22 + i * 12, fy - 10, 2, 8); }
-  const top = fy - 14;
-  if (sh.kind === 'alchemy') {
-    ['#5ce07a', '#4fa8ff', '#ff5c72'].forEach((c, i) => {
-      const bx = cx - 16 + i * 11;
-      g.fillStyle = c; g.fillRect(bx, top - 7, 5, 7);
-      g.fillStyle = '#e8d9b0'; g.fillRect(bx + 1, top - 9, 3, 2);
-    });
-  } else if (sh.kind === 'smith') {
-    g.fillStyle = '#3a3a44';
-    g.fillRect(cx - 8, top - 6, 16, 4);
-    g.fillRect(cx - 4, top - 2, 8, 2);
-    g.fillStyle = '#b9c0cc';
-    g.fillRect(cx + 10, top - 10, 2, 10);
-    g.fillStyle = '#8b5a2b'; g.fillRect(cx + 9, top, 4, 2);
-  } else {
-    ['#9a4fd1', '#3fb8ff', '#ffe14a'].forEach((c, i) => {
-      g.fillStyle = c; g.fillRect(cx - 17 + i * 3, top - 8 + i * 2, 12, 4);
-    });
-    const flick = 2 + Math.sin(t * 12 + sh.x) * 1;
-    g.fillStyle = '#f4ecd6'; g.fillRect(cx + 12, top - 6, 3, 6);
-    g.fillStyle = '#ffb13b'; g.fillRect(cx + 12, top - 6 - flick, 3, flick);
-  }
 }
 
 function drawLantern(g, lx, ly) {
@@ -996,7 +1181,6 @@ function buildProps() {
     }
   }
 }
-// Biomes: icy north-west, ashen east near the Ember Warden
 function biomeAt(tx, ty) {
   if (tx < 34 && ty < 34) return 'ice';
   if (tx >= 88 && ty >= 46 && ty <= 80) return 'ash';
@@ -1028,7 +1212,6 @@ function paintPixel(d, i, t, px, py, lx, ly, frame) {
       const patch = valueNoise(px * 0.05, py * 0.05, 99);
       const k = patch > 0.62 ? 3 : patch < 0.36 ? 2 : h > 0.88 ? 1 : 0;
       c = set[k];
-      // dirt patches for a more natural ground
       if (bio === 'grass' && valueNoise(px * 0.11, py * 0.11, 7) > 0.78) c = [126, 98, 62];
     }
   }
@@ -1221,19 +1404,21 @@ function updatePrediction(dt) {
 }
 
 // ============ ANIMATION STATE ============
+// The walk cycle advances with distance covered, so the legs keep pace with the speed.
 function animFor(id, x, y, t, dead) {
   let a = anims.get(id);
   if (!a) {
-    a = { lx: x, ly: y, t, phase: 0, facing: 1, moving: false, stepN: 0, step: false, hurtAt: -9, deathAt: -9, spawnAt: t, wasDead: !!dead };
+    a = { lx: x, ly: y, t, phase: 0, facing: 1, moving: false, speed: 0, stepN: 0, step: false, hurtAt: -9, deathAt: -9, spawnAt: t, wasDead: !!dead };
     anims.set(id, a);
     return a;
   }
   const dt = Math.max(0.001, t - a.t);
   const dx = x - a.lx, dy = y - a.ly;
   const d = Math.hypot(dx, dy);
-  a.moving = d / dt > 0.35 && !dead;
+  a.speed = d / dt;
+  a.moving = a.speed > 0.35 && !dead;
   if (a.moving) {
-    a.phase += d * 2.2;
+    a.phase += d * 1.2;
     const n = Math.floor(a.phase);
     if (n !== a.stepN) { a.stepN = n; a.step = true; }
   }
@@ -1318,7 +1503,6 @@ function onState(m) {
   tutorialTick();
 }
 
-// Boss banners, hurt flash, windup impact, death collapse; each boss tracked by key
 function updateBossVis(list, t) {
   for (const k of Object.keys(W.bosses)) {
     const name = W.bosses[k].name;
@@ -1359,7 +1543,6 @@ function updateBossVis(list, t) {
   }
 }
 
-// Boss health bars: one row per live boss, trailing bar catches up
 function updateBossUi(list) {
   const el = $('boss');
   if (!list.length) { el.classList.add('hidden'); el.innerHTML = ''; return; }
@@ -1634,7 +1817,6 @@ function drawFlies(g, t, offX, offY) {
   g.globalAlpha = 1;
 }
 
-// Warnings for delayed strikes, trap rings, gravity wells, and chain lines
 function drawGroundEffects(g, t) {
   for (const pv of pendVis.values()) {
     const k = clamp(1 - (pv.endsAt - t) / pv.total, 0, 1);
@@ -1704,10 +1886,13 @@ function setBar(fillId, textId, v, max) {
 function updateHud() {
   if (!me) return;
   $('hname').textContent = me.name;
+  const wname = W.weapons[me.weapon] ? W.weapons[me.weapon].name : '';
   $('hlvl').textContent = `${CLASS_UI[me.cls].name} | LV ${me.lvl}`;
-  if (portraitCls !== me.cls) {
-    portraitCls = me.cls;
-    drawPortrait($('portrait'), me.cls, Z);
+  $('hlvl').title = wname;
+  const pkey = `${lookKey(me.look)}|${me.cls}|${me.weapon}`;
+  if (portraitKey !== pkey) {
+    portraitKey = pkey;
+    drawPortrait($('portrait'), me.look, weaponColor(me), Z);
   }
   setBar('bhp', 'thp', me.hp, me.mhp);
   setBar('bmp', 'tmp', me.mp, me.mmp);
@@ -1729,8 +1914,9 @@ function updateHud() {
   renderSlots();
 }
 function renderSlots() {
+  const wp = W.weapons[me.weapon];
   const items = [
-    { key: 'LMB', id: W.classes[me.cls].primary, cd: me.cd.p },
+    { key: 'LMB', id: W.classes[me.cls].primary, cd: me.cd.p, label: wp ? wp.name : null },
     { key: '1', id: me.loadout[0], cd: me.cd.k0 },
     { key: '2', id: me.loadout[1], cd: me.cd.k1 },
     { key: '3', id: me.loadout[2], cd: me.cd.k2 },
@@ -1738,8 +1924,9 @@ function renderSlots() {
   skillsEl.innerHTML = items.map((it) => {
     const sp = it.id ? W.spells[it.id] : null;
     const frac = sp ? clamp(it.cd / sp.cd, 0, 1) : 0;
+    const label = it.label || (sp ? sp.name : '-');
     return `<div class="slot"><div class="k">${it.key}</div>
-      <div class="n">${sp ? sp.name : '-'}</div>
+      <div class="n">${escapeHtml(label)}</div>
       <div class="cdo" style="height:${frac * 100}%"></div></div>`;
   }).join('');
 }
@@ -1832,7 +2019,7 @@ function closeShop() {
   }, 180);
 }
 
-// Pixel icons for shop items and spells
+// Pixel icons
 function potion(g, c) {
   g.fillStyle = '#c9a24a'; g.fillRect(16, 5, 8, 8);
   g.fillStyle = c; g.beginPath(); g.arc(20, 25, 11, 0, Math.PI * 2); g.fill();
@@ -1856,6 +2043,16 @@ function leaf(g, x, y, rot) {
   g.ellipse(0, 0, 3, 7, 0, 0, Math.PI * 2);
   g.fill();
   g.restore();
+}
+function staffIcon(g, color) {
+  g.strokeStyle = '#8b5a2b'; g.lineWidth = 3;
+  g.beginPath(); g.moveTo(12, 37); g.lineTo(26, 12); g.stroke();
+  const grad = g.createRadialGradient(28, 10, 1, 28, 10, 9);
+  grad.addColorStop(0, '#ffffff');
+  grad.addColorStop(0.4, color);
+  grad.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = grad; g.beginPath(); g.arc(28, 10, 9, 0, Math.PI * 2); g.fill();
+  g.fillStyle = color; g.beginPath(); g.arc(28, 10, 4, 0, Math.PI * 2); g.fill();
 }
 const ICONS = {
   potion_hp: (g) => potion(g, '#e0344a'),
@@ -1913,9 +2110,9 @@ function drawIcon(cv, id) {
   const g = cv.getContext('2d');
   g.clearRect(0, 0, 40, 40);
   if (ICONS[id]) ICONS[id](g);
+  else if (W && W.weapons && W.weapons[id]) staffIcon(g, W.weapons[id].color || '#c9a24a');
 }
 
-// Full rebuild when the shop opens (cards animate in with a stagger)
 function renderShopGrid() {
   const sh = W.shops[shopKey];
   shopCards.clear();
@@ -1936,13 +2133,18 @@ function renderShopGrid() {
 }
 
 function cardKey(it) {
-  const owned = !it.repeat && me.owned.includes(it.id);
-  const locked = !!it.level && me.lvl < it.level;
+  const afford = me.gold >= it.price ? 1 : 0;
+  const locked = !!it.level && me.lvl < it.level ? 1 : 0;
+  if (it.weapon) {
+    const owned = me.weapons.includes(it.id) ? 1 : 0;
+    const equipped = me.weapon === it.id ? 1 : 0;
+    return ['w', owned, equipped, locked, afford].join('|');
+  }
+  const owned = !it.repeat && me.owned.includes(it.id) ? 1 : 0;
   const slot = me.loadout.indexOf(it.id);
-  return [owned ? 1 : 0, locked ? 1 : 0, me.gold >= it.price ? 1 : 0, slot].join('|');
+  return [owned, locked, afford, slot].join('|');
 }
 
-// Updates only what changed, so buttons keep working while the shop is open
 function updateShopCards() {
   if (!shopKey || !me) return;
   for (const [, c] of shopCards) {
@@ -1950,32 +2152,45 @@ function updateShopCards() {
     const k = cardKey(it);
     if (k === c.key) continue;
     c.key = k;
-    const owned = !it.repeat && me.owned.includes(it.id);
-    const locked = !!it.level && me.lvl < it.level;
     const afford = me.gold >= it.price;
-    const slot = me.loadout.indexOf(it.id);
+    const locked = !!it.level && me.lvl < it.level;
     const isSpell = !!W.spells[it.id];
-    c.el.classList.toggle('owned', owned);
-    c.el.classList.toggle('locked', locked && !owned);
-    c.el.querySelectorAll('.stamp').forEach((s) => s.remove());
-    if (owned && !isSpell) c.el.insertAdjacentHTML('afterbegin', '<div class="stamp">OWNED</div>');
     const acts = c.el.querySelector('.acts');
-    let html;
-    if (isSpell && owned) {
-      html = `<button data-equip="1" class="${slot === 1 ? 'on' : ''}" ${slot === 1 ? 'disabled' : ''}>${slot === 1 ? 'IN KEY 2' : 'EQUIP KEY 2'}</button>
-              <button data-equip="2" class="${slot === 2 ? 'on' : ''}" ${slot === 2 ? 'disabled' : ''}>${slot === 2 ? 'IN KEY 3' : 'EQUIP KEY 3'}</button>`;
-    } else if (owned) {
-      html = '<button disabled>OWNED</button>';
-    } else if (locked) {
-      html = `<button disabled>NEED LV ${it.level}</button>`;
+    c.el.querySelectorAll('.stamp').forEach((s) => s.remove());
+    let html, owned, stamp = '';
+
+    if (it.weapon) {
+      owned = me.weapons.includes(it.id);
+      const equipped = me.weapon === it.id;
+      c.el.classList.toggle('owned', owned);
+      c.el.classList.toggle('locked', locked && !owned);
+      if (equipped) stamp = '<div class="stamp">EQUIPPED</div>';
+      if (equipped) html = '<button disabled>EQUIPPED</button>';
+      else if (owned) html = `<button data-weapon="${it.id}">EQUIP</button>`;
+      else if (locked) html = `<button disabled>NEED LV ${it.level}</button>`;
+      else html = `<button data-buy="${it.id}" class="${afford ? '' : 'poor'}">BUY ${it.price}G</button>`;
     } else {
-      html = `<button data-buy="${it.id}" class="${afford ? '' : 'poor'}">BUY ${it.price}G</button>`;
+      owned = !it.repeat && me.owned.includes(it.id);
+      const slot = me.loadout.indexOf(it.id);
+      c.el.classList.toggle('owned', owned);
+      c.el.classList.toggle('locked', locked && !owned);
+      if (owned && !isSpell) stamp = '<div class="stamp">OWNED</div>';
+      if (isSpell && owned) {
+        html = `<button data-equip="1" class="${slot === 1 ? 'on' : ''}" ${slot === 1 ? 'disabled' : ''}>${slot === 1 ? 'IN KEY 2' : 'EQUIP KEY 2'}</button>
+                <button data-equip="2" class="${slot === 2 ? 'on' : ''}" ${slot === 2 ? 'disabled' : ''}>${slot === 2 ? 'IN KEY 3' : 'EQUIP KEY 3'}</button>`;
+      } else if (owned) {
+        html = '<button disabled>OWNED</button>';
+      } else if (locked) {
+        html = `<button disabled>NEED LV ${it.level}</button>`;
+      } else {
+        html = `<button data-buy="${it.id}" class="${afford ? '' : 'poor'}">BUY ${it.price}G</button>`;
+      }
     }
     acts.innerHTML = html;
+    if (stamp) c.el.insertAdjacentHTML('afterbegin', stamp);
   }
 }
 
-// Coins fly out from the button you press
 function coinBurst(btn) {
   const win = $('shopWin');
   const wr = win.getBoundingClientRect(), br = btn.getBoundingClientRect();
@@ -1995,6 +2210,7 @@ function coinBurst(btn) {
 shopGrid.addEventListener('click', (e) => {
   const buy = e.target.closest('button[data-buy]');
   const eq = e.target.closest('button[data-equip]');
+  const wp = e.target.closest('button[data-weapon]');
   if (buy) {
     coinBurst(buy);
     send({ t: 'buy', item: buy.dataset.buy });
@@ -2005,10 +2221,11 @@ shopGrid.addEventListener('click', (e) => {
   } else if (eq) {
     const card = eq.closest('.icard');
     send({ t: 'equip', item: card.dataset.id, slot: Number(eq.dataset.equip) });
+  } else if (wp) {
+    send({ t: 'weapon', item: wp.dataset.weapon });
   }
 });
 
-// Shopkeeper portrait, drawn every frame while the shop is open
 function drawKeeper(now) {
   const cv = $('keeper');
   const g = cv.getContext('2d');
@@ -2055,6 +2272,9 @@ function render(nowMs) {
   const x0 = cam.x - halfW, x1 = cam.x + halfW, y0 = cam.y - halfH, y1 = cam.y + halfH;
   const ents = [];
 
+  // the fountain plaza sits under everyone standing in the square
+  ents.push({ y: 60.3, draw: () => drawFountain(g, offX, offY, t) });
+
   for (const pr of props) {
     if (pr.x < x0 || pr.x > x1 || pr.y < y0 || pr.y > y1) continue;
     ents.push({ y: pr.y + 1, draw: () => drawProp(g, pr, offX, offY, t) });
@@ -2076,7 +2296,6 @@ function render(nowMs) {
     ents.push({ y: sh.y + 1.5, draw: () => drawCounter(g, sh, t) });
   }
 
-  // Lira, the quest keeper, with a marker over her head when she has something for you
   const L = W.lira;
   const liraState = !me ? null : me.quest && me.quest.ready ? '?' : (!me.quest && !me.questDone.includes('frost_bounty') ? '!' : null);
   ents.push({
@@ -2105,7 +2324,6 @@ function render(nowMs) {
     ents.push({ y: d.y, draw: () => drawSlime(g, s.id, d.x * PX + offX, d.y * PX + offY, s.hp, s.mhp, t) });
   });
 
-  // bosses: alive, or collapsing after a defeat
   for (const k of Object.keys(W.bosses)) {
     const v = bossVis[k];
     if (!v) continue;
@@ -2129,20 +2347,26 @@ function render(nowMs) {
     const isMe = p.id === myId;
     const d = isMe && pred ? pred : smooth(p.id, p.x, p.y);
     const a = animFor(p.id, d.x, d.y, t, p.dead);
-    if (a.step) { a.step = false; if (!p.dead) burst(d.x, d.y + 0.25, '#d8c79c', 2, 0.6, 2, -0.2); }
+    if (a.step) { a.step = false; if (!p.dead) burst(d.x, d.y + 0.25, '#d8c79c', a.speed > 3 ? 3 : 2, 0.6, 2, -0.2); }
     const cf = castFx.get(p.id);
     const casting = cf ? Math.max(0, 1 - (nowMs - cf.born) / 380) : 0;
     const hurt = Math.max(0, 1 - (t - a.hurtAt) / 0.16);
     const fall = p.dead ? clamp((t - a.deathAt) / 0.6, 0, 1) : 0;
     const spawn = p.dead ? 1 : clamp((t - a.spawnAt) / 0.5, 0, 1);
+    const spawnAge = t - a.spawnAt;
+    const wcol = weaponColor(p);
     ents.push({
       y: d.y,
-      draw: () => drawWizard(g, {
-        cls: p.cls, pal: wizPal(p.cls), name: p.name, lvl: p.lvl, hp: p.hp, mhp: p.mhp,
-        dead: p.dead, self: isMe, seed: Number(p.id) * 1.7, shield: p.shield || 0, stone: p.stone,
-        x: d.x * PX + offX, y: d.y * PX + offY,
-        phase: a.phase, moving: a.moving, facing: a.facing, t, casting, hurt, fall, spawn,
-      }),
+      draw: () => {
+        if (!p.dead && spawnAge < 0.8) spawnBeam(g, d.x * PX + offX, d.y * PX + offY, spawnAge);
+        drawWizard(g, {
+          look: p.look, color: wcol, name: p.name, lvl: p.lvl, hp: p.hp, mhp: p.mhp,
+          dead: p.dead, self: isMe, seed: Number(p.id) * 1.7, shield: p.shield || 0, stone: p.stone,
+          x: d.x * PX + offX, y: d.y * PX + offY,
+          phase: a.phase, moving: a.moving, facing: a.facing, speed: a.moving ? a.speed : 0,
+          t, casting, hurt, fall, spawn,
+        });
+      },
     });
   }
 
@@ -2242,7 +2466,6 @@ addEventListener('mouseup', () => { mouseDown = false; });
 canvas.oncontextmenu = (e) => e.preventDefault();
 setInterval(() => { if (mouseDown) castPrimary(); }, 120);
 
-// Tells the server which way you're holding; the client predicts the same movement
 setInterval(() => {
   if (!ws || ws.readyState !== 1 || !myId) return;
   const mv = moveVector();
@@ -2274,8 +2497,8 @@ function drawLoader(nowMs) {
     }
   }
   drawWizard(g, {
-    cls: 'pyromancer', pal: wizPal('pyromancer'), z: 3,
-    x: w / 2, y: h - 16, phase: t * 7, moving: true, facing: 1, t, seed: 1, casting: 0,
+    cls: 'pyromancer', z: 3, color: CLASS_UI.pyromancer.color,
+    x: w / 2, y: h - 16, phase: t * 7, moving: true, speed: 4.5, facing: 1, t, seed: 1, casting: 0,
   });
 }
 
@@ -2284,6 +2507,7 @@ function frameLoop(now) {
   const dt = Math.min(0.05, (now - lastFrame) / 1000);
   lastFrame = now;
   if (!loaderEl.classList.contains('hidden')) drawLoader(now);
+  if (!$('menu').classList.contains('hidden')) drawPreview(now);
   if (shopKey) drawKeeper(now);
   updateEffects(dt, now / 1000);
   render(now);
