@@ -1,10 +1,14 @@
 // Wizard Realm - authoritative multiplayer server (Node.js + ws)
+// Accounts, saved characters, quests, two bosses, and spells.
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const { WebSocketServer } = require('ws');
 
 const PORT = process.env.PORT || 3000;
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
+const ACCOUNTS_FILE = path.join(DATA_DIR, 'accounts.json');
 const TICK_RATE = 20;
 const DT = 1 / TICK_RATE;
 const MAP_W = 120;
@@ -14,9 +18,25 @@ const MAX_PLAYERS = 60;
 const SLIME_COUNT = 12;
 const TOWN = { x1: 52, y1: 52, x2: 68, y2: 68 }; // includes the walls
 const SPAWN = { x: 60, y: 60 };
-const BOSS_HOME = { x: 104.5, y: 62.5 };
-const BOSS_HP = 800;
-const BOSS_RESPAWN = 90; // seconds
+const LIRA = { name: 'Quest Keeper Lira', x: 63, y: 80 };
+
+const BOSSES = {
+  ember: { name: 'Ember Warden', home: { x: 104.5, y: 62.5 }, hp: 800, respawn: 90, color: '#ff5a1f', melee: 'slam', vol: 'fireball', spawnMsg: 'The Ember Warden has awakened in the eastern ruins!' },
+  frost: { name: 'Frost Colossus', home: { x: 17.5, y: 17.5 }, hp: 1000, respawn: 120, color: '#8ff0ff', melee: 'nova', vol: 'frostbolt', spawnMsg: 'The Frost Colossus stirs in the frozen north-west!' },
+};
+const BOSS_KEYS = Object.keys(BOSSES);
+
+const QUESTS = {
+  frost_bounty: {
+    name: 'The Frost Bounty',
+    reward: { gold: 400, xp: 300, spell: 'starfall' },
+    steps: [
+      { track: 'slime', goal: 5, text: 'Slay 5 slimes in the fields.' },
+      { track: 'visit', goal: 1, at: { x: 17.5, y: 17.5, r: 6 }, text: 'Visit the Frozen Shrine in the north-west.' },
+      { track: 'boss', goal: 1, boss: 'frost', text: 'Defeat the Frost Colossus.' },
+    ],
+  },
+};
 
 // tile codes
 const GRASS = 0, TREE = 1, WATER = 2, COBBLE = 3, WALL = 4, SAND = 5, FLOWER = 6, ROCK = 7, ROAD = 8, TALL = 9;
@@ -32,14 +52,22 @@ const CLASSES = {
 };
 
 const SPELLS = {
-  blink:     { name: 'Blink',       cost: 15, cd: 4,   kind: 'blink', dist: 5 },
-  fireball:  { name: 'Fireball',    cost: 8,  cd: 0.5, kind: 'bolt', dmg: 14, speed: 7,  life: 1.0, color: '#ff7a2f', size: 3 },
-  frostbolt: { name: 'Frostbolt',   cost: 8,  cd: 0.5, kind: 'bolt', dmg: 10, speed: 7,  life: 1.0, color: '#8ff0ff', size: 3, slow: 2 },
-  chainbolt: { name: 'Chain Bolt',  cost: 9,  cd: 0.5, kind: 'bolt', dmg: 12, speed: 10, life: 0.7, color: '#fff26a', size: 2 },
-  thornshot: { name: 'Thornshot',   cost: 8,  cd: 0.5, kind: 'bolt', dmg: 11, speed: 7,  life: 1.0, color: '#7cff6a', size: 3, root: 1 },
-  mend:      { name: 'Mend',        cost: 30, cd: 8,   kind: 'heal', amount: 35 },
-  meteor:    { name: 'Meteor',      cost: 35, cd: 6,   kind: 'bolt', dmg: 40, speed: 4,  life: 1.5, color: '#ff3b1f', size: 5, splash: 1.8 },
-  nova:      { name: 'Arcane Nova', cost: 45, cd: 9,   kind: 'nova', dmg: 22, radius: 3, color: '#c58bff' },
+  blink:          { name: 'Blink',           cost: 15, cd: 4,   kind: 'blink', dist: 5 },
+  fireball:       { name: 'Fireball',        cost: 8,  cd: 0.5, kind: 'bolt', dmg: 14, speed: 7,  life: 1.0, color: '#ff7a2f', size: 3 },
+  frostbolt:      { name: 'Frostbolt',       cost: 8,  cd: 0.5, kind: 'bolt', dmg: 10, speed: 7,  life: 1.0, color: '#8ff0ff', size: 3, slow: 2 },
+  chainbolt:      { name: 'Chain Bolt',      cost: 9,  cd: 0.5, kind: 'bolt', dmg: 12, speed: 10, life: 0.7, color: '#fff26a', size: 2 },
+  thornshot:      { name: 'Thornshot',       cost: 8,  cd: 0.5, kind: 'bolt', dmg: 11, speed: 7,  life: 1.0, color: '#7cff6a', size: 3, root: 1 },
+  mend:           { name: 'Mend',            cost: 30, cd: 8,   kind: 'heal', amount: 35 },
+  meteor:         { name: 'Meteor',          cost: 35, cd: 6,   kind: 'bolt', dmg: 40, speed: 4,  life: 1.5, color: '#ff3b1f', size: 5, splash: 1.8 },
+  nova:           { name: 'Arcane Nova',     cost: 45, cd: 9,   kind: 'nova', dmg: 22, radius: 3, color: '#c58bff' },
+  ember_dash:     { name: 'Ember Dash',      cost: 20, cd: 5,   kind: 'dash', dist: 4, dmg: 18, color: '#ff7a2f' },
+  frost_shield:   { name: 'Frost Shield',    cost: 25, cd: 12,  kind: 'shield', amount: 40, dur: 6, color: '#8ff0ff' },
+  vine_trap:      { name: 'Vine Trap',       cost: 22, cd: 7,   kind: 'trap', dmg: 10, radius: 1.0, life: 12, root: 1.5, color: '#7cff6a' },
+  thunder_strike: { name: 'Thunder Strike',  cost: 40, cd: 8,   kind: 'strike', dmg: 45, radius: 1.6, delay: 0.9, color: '#fff26a' },
+  stone_skin:     { name: 'Stone Skin',      cost: 25, cd: 14,  kind: 'buff', dur: 6, color: '#c9a24a' },
+  chain_lightning:{ name: 'Chain Lightning', cost: 25, cd: 6,   kind: 'chain', dmg: 16, range: 4, max: 3, color: '#fff26a' },
+  gravity_well:   { name: 'Gravity Well',    cost: 30, cd: 9,   kind: 'zone', radius: 2.6, dur: 2.5, dps: 12, pull: 2.2, color: '#b58cff' },
+  starfall:       { name: 'Starfall',        cost: 60, cd: 14,  kind: 'strike', dmg: 70, radius: 2.4, delay: 1.4, color: '#ffe14a' },
 };
 
 const SHOP = {
@@ -53,9 +81,16 @@ const SHOP = {
     { id: 'ring',  name: 'Spellpower Ring', desc: '+15% spell damage', price: 250, level: 3 },
   ] },
   elowen: { name: 'Sage Elowen', sign: 'SAGE', kind: 'sage', color: '#8fd4ff', x: 60, y: 64, items: [
-    { id: 'mend',   name: 'Mend',        desc: 'Heal 35 HP (skill slot)',        price: 150, level: 2 },
-    { id: 'meteor', name: 'Meteor',      desc: 'Huge splash blast (skill slot)', price: 300, level: 4 },
-    { id: 'nova',   name: 'Arcane Nova', desc: 'Burst all foes nearby (skill)',  price: 400, level: 5 },
+    { id: 'mend',           name: 'Mend',           desc: 'Heal 35 HP',                    price: 150, level: 2 },
+    { id: 'stone_skin',     name: 'Stone Skin',     desc: 'Take half damage for 6s',       price: 180, level: 2 },
+    { id: 'ember_dash',     name: 'Ember Dash',     desc: 'Dash forward, burning foes',    price: 200, level: 3 },
+    { id: 'frost_shield',   name: 'Frost Shield',   desc: 'Absorb 40 damage for 6s',       price: 220, level: 3 },
+    { id: 'chain_lightning',name: 'Chain Lightning',desc: 'Lightning jumps to 3 foes',     price: 240, level: 3 },
+    { id: 'vine_trap',      name: 'Vine Trap',      desc: 'Hidden snare that roots foes',  price: 260, level: 4 },
+    { id: 'meteor',         name: 'Meteor',         desc: 'Huge splash blast',             price: 300, level: 4 },
+    { id: 'gravity_well',   name: 'Gravity Well',   desc: 'Pulls and burns nearby foes',   price: 380, level: 5 },
+    { id: 'nova',           name: 'Arcane Nova',    desc: 'Burst all foes nearby',         price: 400, level: 5 },
+    { id: 'thunder_strike', name: 'Thunder Strike', desc: 'Delayed lightning, big damage', price: 450, level: 6 },
   ] },
 };
 
@@ -65,6 +100,7 @@ const rnd = Math.random;
 const dist = (ax, ay, bx, by) => Math.hypot(ax - bx, ay - by);
 const round = (v) => Math.round(v * 100) / 100;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const send = (ws, obj) => { if (ws.readyState === 1) ws.send(JSON.stringify(obj)); };
 
 // ---------- WORLD GENERATION ----------
 function hash2(ix, iy, seed) {
@@ -90,6 +126,11 @@ const ROADS = [
   { x: 60, y: 68, dx: 0, dy: 1, len: 24 },
   { x: 52, y: 60, dx: -1, dy: 0, len: 22 },
   { x: 68, y: 60, dx: 1, dy: 0, len: 22 },
+];
+const CLEAR_AREAS = [
+  { x1: 97, y1: 56, x2: 112, y2: 69 },  // ember boss arena
+  { x1: 12, y1: 12, x2: 24, y2: 24 },   // frost boss arena
+  { x1: 57, y1: 75, x2: 69, y2: 85 },   // Lira's camp
 ];
 
 function buildMap() {
@@ -124,19 +165,19 @@ function buildMap() {
       }
     }
   }
-  // clear trees around the town and the boss arena
   for (let y = TOWN.y1 - 3; y <= TOWN.y2 + 3; y++) {
     for (let x = TOWN.x1 - 3; x <= TOWN.x2 + 3; x++) {
       if (y < 0 || x < 0 || y >= MAP_H || x >= MAP_W) continue;
       if (map[y][x] === TREE || map[y][x] === ROCK) map[y][x] = GRASS;
     }
   }
-  for (let y = 56; y <= 69; y++) {
-    for (let x = 97; x <= 112; x++) {
-      if (map[y][x] === TREE || map[y][x] === ROCK) map[y][x] = GRASS;
+  for (const a of CLEAR_AREAS) {
+    for (let y = a.y1; y <= a.y2; y++) {
+      for (let x = a.x1; x <= a.x2; x++) {
+        if (map[y][x] === TREE || map[y][x] === ROCK) map[y][x] = GRASS;
+      }
     }
   }
-  // town hall
   for (let y = TOWN.y1; y <= TOWN.y2; y++) {
     for (let x = TOWN.x1; x <= TOWN.x2; x++) {
       const border = x === TOWN.x1 || x === TOWN.x2 || y === TOWN.y1 || y === TOWN.y2;
@@ -171,38 +212,142 @@ function randomGrassTile() {
   }
 }
 
+// ---------- ACCOUNTS + SAVING ----------
+let accounts = {};
+const onlineKeys = new Set();
+const USER_RE = /^[a-zA-Z0-9_]{3,12}$/;
+
+function loadAccounts() {
+  try {
+    accounts = JSON.parse(fs.readFileSync(ACCOUNTS_FILE, 'utf8')) || {};
+  } catch (e) {
+    accounts = {};
+  }
+}
+function saveNow() {
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    const tmp = ACCOUNTS_FILE + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify(accounts));
+    fs.renameSync(tmp, ACCOUNTS_FILE);
+  } catch (e) {
+    console.error('Save failed:', e.message);
+  }
+}
+let saveQueued = false;
+function queueSave() {
+  if (saveQueued) return;
+  saveQueued = true;
+  setTimeout(() => { saveQueued = false; saveNow(); }, 1000);
+}
+function hashPw(pw, salt) {
+  return crypto.scryptSync(pw, salt, 32).toString('hex');
+}
+
+function handleAuth(ws, msg) {
+  const user = String(msg.user || '').trim();
+  const pass = String(msg.pass || '');
+  const key = user.toLowerCase();
+  if (!USER_RE.test(user)) return send(ws, { t: 'auth_err', text: 'Usernames are 3-12 letters, numbers or _' });
+  if (pass.length < 4 || pass.length > 64) return send(ws, { t: 'auth_err', text: 'Password must be 4-64 characters' });
+
+  if (msg.mode === 'register') {
+    if (accounts[key]) return send(ws, { t: 'auth_err', text: 'That name is taken' });
+    const salt = crypto.randomBytes(16).toString('hex');
+    accounts[key] = { name: user, salt, hash: hashPw(pass, salt), char: null, created: Date.now() };
+    queueSave();
+  } else {
+    const acc = accounts[key];
+    if (!acc) return send(ws, { t: 'auth_err', text: 'No account with that name' });
+    const h = Buffer.from(hashPw(pass, acc.salt), 'hex');
+    if (!crypto.timingSafeEqual(h, Buffer.from(acc.hash, 'hex'))) return send(ws, { t: 'auth_err', text: 'Wrong password' });
+  }
+  if (onlineKeys.has(key)) return send(ws, { t: 'auth_err', text: 'That wizard is already in the realm' });
+
+  ws.userKey = key;
+  const acc = accounts[key];
+  send(ws, { t: 'auth_ok', name: acc.name, hasChar: !!acc.char, cls: acc.char ? acc.char.cls : null });
+}
+
+function serialize(p) {
+  return {
+    cls: p.cls, lvl: p.lvl, xp: p.xp, gold: p.gold, kills: p.kills, deaths: p.deaths,
+    bonusHp: p.bonusHp, bonusMp: p.bonusMp, power: p.power,
+    owned: [...p.owned], loadout: p.loadout, quest: p.quest, questDone: p.questDone,
+    slimeKills: p.slimeKills, bossKills: p.bossKills,
+    x: round(p.x), y: round(p.y),
+  };
+}
+function saveChar(p) {
+  if (!p.key || !accounts[p.key]) return;
+  accounts[p.key].char = serialize(p);
+  queueSave();
+}
+function restoreChar(p, c) {
+  p.lvl = c.lvl || 1;
+  p.xp = c.xp || 0;
+  p.gold = typeof c.gold === 'number' ? c.gold : 60;
+  p.kills = c.kills || 0;
+  p.deaths = c.deaths || 0;
+  p.bonusHp = c.bonusHp || 0;
+  p.bonusMp = c.bonusMp || 0;
+  p.power = c.power || 1;
+  p.owned = new Set((c.owned || []).filter((id) => SPELLS[id] || id === 'ring'));
+  const lo = Array.isArray(c.loadout) && c.loadout.length === 3 ? c.loadout : ['blink', null, null];
+  p.loadout = lo.map((id, i) => (i === 0 ? 'blink' : (id && SPELLS[id] ? id : null)));
+  p.quest = c.quest && QUESTS[c.quest.id] ? c.quest : null;
+  p.questDone = c.questDone || [];
+  p.slimeKills = c.slimeKills || 0;
+  p.bossKills = c.bossKills || 0;
+  if (typeof c.x === 'number' && typeof c.y === 'number' && canStand(c.x, c.y)) { p.x = c.x; p.y = c.y; }
+}
+
+function saveAllNow() {
+  for (const p of players.values()) {
+    if (p.key && accounts[p.key]) accounts[p.key].char = serialize(p);
+  }
+  saveNow();
+}
+
 // ---------- STATE ----------
 const players = new Map();
 const slimes = [];
 let projectiles = [];
+let traps = [];
+let pending = [];
+let zones = [];
 let fxList = [];
-let events = [];   // system messages (kills, joins, boss)
-let chatOut = [];  // player chat lines
+let events = [];
+let chatOut = [];
 let castList = [];
-let nextId = 1;
-let projId = 1;
+let nextId = 1, projId = 1, trapId = 1, strikeId = 1, zoneId = 1;
 
 for (let i = 0; i < SLIME_COUNT; i++) {
   const p = randomGrassTile();
   slimes.push({ id: i, x: p.x, y: p.y, hp: 30, mhp: 30, dir: 0, think: 0, nextHit: 0, respawnAt: 0 });
 }
 
-const boss = {
-  alive: false, x: BOSS_HOME.x, y: BOSS_HOME.y, hp: 0, mhp: BOSS_HP, enraged: false,
-  respawnAt: 0, cdSlam: 3, cdVolley: 4, windup: 0, windupKind: null, windupTotal: 1,
-  dmgBy: new Map(),
-};
+const bosses = {};
+for (const key of BOSS_KEYS) {
+  const d = BOSSES[key];
+  bosses[key] = {
+    key, def: d, alive: false, x: d.home.x, y: d.home.y, hp: 0, mhp: d.hp, enraged: false,
+    respawnAt: 0, cdA: 3, cdB: 4, windup: 0, windupKind: null, windupTotal: 1, dmgBy: new Map(),
+  };
+}
 
-function createPlayer(id, ws, name, clsKey) {
-  const c = CLASSES[clsKey];
+function createPlayer(id, ws, name, cls) {
+  const c = CLASSES[cls];
   return {
-    id, ws, name, cls: clsKey,
+    id, ws, name, cls, key: null,
     x: SPAWN.x + 0.5, y: SPAWN.y + 0.5,
     xp: 0, lvl: 1, kills: 0, deaths: 0, gold: 60,
     hp: c.hp, mp: c.mp, mhp: c.hp, mmp: c.mp, bonusHp: 0, bonusMp: 0,
     power: 1, owned: new Set(), loadout: ['blink', null, null],
     cd: { p: 0, k0: 0, k1: 0, k2: 0 },
-    slowUntil: 0, rootUntil: 0, dead: false, respawnAt: 0,
+    slowUntil: 0, rootUntil: 0, stoneUntil: 0, shieldHp: 0, shieldUntil: 0,
+    dead: false, respawnAt: 0,
+    quest: null, questDone: [], slimeKills: 0, bossKills: 0,
     input: { dx: 0, dy: 0 }, lastChat: 0,
   };
 }
@@ -215,9 +360,7 @@ function recalc(p) {
   p.mp = Math.min(p.mp, p.mmp);
 }
 
-function notify(p, text) {
-  if (p.ws.readyState === 1) p.ws.send(JSON.stringify({ t: 'note', text }));
-}
+function notify(p, text) { send(p.ws, { t: 'note', text }); }
 
 function gainXp(p, amount) {
   p.xp += amount;
@@ -232,119 +375,184 @@ function gainXp(p, amount) {
   if (p.lvl >= MAX_LEVEL) p.xp = 0;
 }
 
-// ---------- BOSS ----------
-function spawnBoss() {
-  boss.alive = true;
-  boss.hp = boss.mhp;
-  boss.x = BOSS_HOME.x;
-  boss.y = BOSS_HOME.y;
-  boss.cdSlam = 3;
-  boss.cdVolley = 4;
-  boss.windup = 0;
-  boss.dmgBy.clear();
-  events.push('The Ember Warden has awakened in the eastern ruins!');
+// ---------- QUESTS ----------
+function questAdvance(p, track, arg) {
+  if (!p.quest) return;
+  const def = QUESTS[p.quest.id];
+  const step = def.steps[p.quest.step];
+  if (!step || step.track !== track) return;
+  if (track === 'boss' && step.boss !== arg) return;
+  if (track === 'visit' && dist(p.x, p.y, step.at.x, step.at.y) > step.at.r) return;
+  p.quest.progress += track === 'visit' ? step.goal : 1;
+  if (p.quest.progress < step.goal) return;
+  p.quest.step++;
+  p.quest.progress = 0;
+  if (p.quest.step >= def.steps.length) notify(p, `Quest complete! Return to ${LIRA.name} for your reward.`);
+  else notify(p, `Objective complete! Next: ${def.steps[p.quest.step].text}`);
+  saveChar(p);
 }
 
-function hitBoss(dmg, attackerId) {
-  if (!boss.alive) return;
-  boss.hp -= dmg;
-  if (attackerId) boss.dmgBy.set(attackerId, (boss.dmgBy.get(attackerId) || 0) + dmg);
-  if (boss.hp <= 0) bossDied();
+function questCmd(p, action) {
+  if (p.dead) return;
+  if (dist(p.x, p.y, LIRA.x + 0.5, LIRA.y + 0.5) > 3) return notify(p, `Walk closer to ${LIRA.name}`);
+  if (action === 'accept') {
+    if (p.quest || p.questDone.includes('frost_bounty')) return notify(p, 'You have no new quests right now');
+    p.quest = { id: 'frost_bounty', step: 0, progress: 0 };
+    notify(p, 'Quest accepted: The Frost Bounty');
+    saveChar(p);
+  } else if (action === 'claim') {
+    if (!p.quest || p.quest.step < QUESTS[p.quest.id].steps.length) return notify(p, 'Not finished yet');
+    const def = QUESTS[p.quest.id];
+    p.gold += def.reward.gold;
+    gainXp(p, def.reward.xp);
+    p.owned.add(def.reward.spell);
+    p.questDone.push(p.quest.id);
+    p.quest = null;
+    notify(p, `Reward: ${def.reward.gold} gold and the ${SPELLS[def.reward.spell].name} spell! Equip it at Sage Elowen.`);
+    saveChar(p);
+  }
 }
 
-function bossDied() {
-  boss.alive = false;
-  boss.hp = 0;
-  boss.windup = 0;
-  boss.respawnAt = time() + BOSS_RESPAWN;
-  const total = [...boss.dmgBy.values()].reduce((a, b) => a + b, 0) || 1;
+function questInfo(p) {
+  if (!p.quest) return null;
+  const def = QUESTS[p.quest.id];
+  const st = def.steps[p.quest.step];
+  return {
+    name: def.name, step: p.quest.step, steps: def.steps.length,
+    progress: p.quest.progress, goal: st ? st.goal : 0,
+    text: st ? st.text : `Return to ${LIRA.name}`, ready: !st,
+  };
+}
+
+// ---------- BOSSES ----------
+function spawnBoss(b) {
+  b.alive = true;
+  b.hp = b.mhp;
+  b.x = b.def.home.x;
+  b.y = b.def.home.y;
+  b.cdA = 3;
+  b.cdB = 4;
+  b.windup = 0;
+  b.dmgBy.clear();
+  events.push(b.def.spawnMsg);
+}
+
+function hitBoss(b, dmg, attackerId) {
+  if (!b.alive) return;
+  b.hp -= dmg;
+  if (attackerId) b.dmgBy.set(attackerId, (b.dmgBy.get(attackerId) || 0) + dmg);
+  if (b.hp <= 0) bossDied(b);
+}
+
+function bossDied(b) {
+  b.alive = false;
+  b.hp = 0;
+  b.windup = 0;
+  b.respawnAt = time() + b.def.respawn;
+  const total = [...b.dmgBy.values()].reduce((a, c) => a + c, 0) || 1;
   const names = [];
-  for (const [id, dmg] of boss.dmgBy) {
+  for (const [id, dmg] of b.dmgBy) {
     const p = players.get(id);
     if (!p) continue;
     const share = dmg / total;
     p.gold += Math.floor(100 + 300 * share);
     gainXp(p, Math.floor(60 + 120 * share));
+    p.bossKills++;
     names.push(p.name);
+    questAdvance(p, 'boss', b.key);
+    saveChar(p);
   }
   events.push(names.length
-    ? `The Ember Warden has fallen! Slain by ${names.slice(0, 4).join(', ')}`
-    : 'The Ember Warden has fallen!');
-  boss.dmgBy.clear();
+    ? `${b.def.name} has fallen! Slain by ${names.slice(0, 4).join(', ')}`
+    : `${b.def.name} has fallen!`);
+  b.dmgBy.clear();
 }
 
-function startWindup(kind, secs) {
-  boss.windup = secs;
-  boss.windupKind = kind;
-  boss.windupTotal = secs;
+function startWindup(b, kind, secs) {
+  b.windup = secs;
+  b.windupKind = kind;
+  b.windupTotal = secs;
 }
 
-function executeBoss(kind) {
+function executeBoss(b, kind) {
+  const d = b.def;
   if (kind === 'slam') {
-    damageArea(null, boss.x, boss.y, 2.6, 22, { color: '#ff5a1f' });
+    damageArea(null, b.x, b.y, 2.6, 22, { color: d.color });
+  } else if (kind === 'nova') {
+    damageArea(null, b.x, b.y, 3.0, 20, { color: d.color, slow: 2 });
   } else {
+    const frost = d.vol === 'frostbolt';
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2 + 0.2;
       const c = Math.cos(a), s = Math.sin(a);
       projectiles.push({
-        id: projId++, sp: 'fireball', owner: null,
-        x: boss.x + c * 1.4, y: boss.y + s * 1.4, vx: c * 4.2, vy: s * 4.2,
-        life: 2.6, dmg: 12, color: '#ffb13b', size: 3, splash: 0, slow: 0, root: 0,
+        id: projId++, sp: d.vol, owner: null,
+        x: b.x + c * 1.4, y: b.y + s * 1.4, vx: c * 4.2, vy: s * 4.2,
+        life: 2.6, dmg: 12, color: frost ? '#8ff0ff' : '#ffb13b', size: 3,
+        splash: 0, slow: frost ? 1.5 : 0, root: 0,
       });
     }
   }
 }
 
-function updateBoss() {
-  const t = time();
-  if (!boss.alive) {
-    if (t >= boss.respawnAt) spawnBoss();
+function updateBoss(b) {
+  const t = time(), d = b.def;
+  if (!b.alive) {
+    if (t >= b.respawnAt) spawnBoss(b);
     return;
   }
-  const enraged = boss.hp < boss.mhp * 0.4;
-  boss.enraged = enraged;
-  if (boss.windup > 0) {
-    boss.windup -= DT;
-    if (boss.windup <= 0) {
-      boss.windup = 0;
-      executeBoss(boss.windupKind);
+  const enraged = b.hp < b.mhp * 0.4;
+  b.enraged = enraged;
+  if (b.windup > 0) {
+    b.windup -= DT;
+    if (b.windup <= 0) {
+      b.windup = 0;
+      executeBoss(b, b.windupKind);
     }
     return;
   }
   let target = null, best = 10;
   for (const p of players.values()) {
     if (p.dead || inTown(p.x, p.y)) continue;
-    const d = dist(p.x, p.y, boss.x, boss.y);
-    if (d < best) { best = d; target = p; }
+    const dd = dist(p.x, p.y, b.x, b.y);
+    if (dd < best) { best = dd; target = p; }
   }
   const speed = enraged ? 1.8 : 1.2;
   let mx, my;
-  if (target) { mx = target.x - boss.x; my = target.y - boss.y; }
-  else { mx = BOSS_HOME.x - boss.x; my = BOSS_HOME.y - boss.y; }
+  if (target) { mx = target.x - b.x; my = target.y - b.y; }
+  else { mx = d.home.x - b.x; my = d.home.y - b.y; }
   const len = Math.hypot(mx, my);
   if (len > (target ? 2.2 : 0.5)) {
-    const nx = boss.x + (mx / len) * speed * DT;
-    const ny = boss.y + (my / len) * speed * DT;
-    if (canStand(nx, boss.y)) boss.x = nx;
-    if (canStand(boss.x, ny)) boss.y = ny;
+    const nx = b.x + (mx / len) * speed * DT;
+    const ny = b.y + (my / len) * speed * DT;
+    if (canStand(nx, b.y)) b.x = nx;
+    if (canStand(b.x, ny)) b.y = ny;
   }
-  boss.cdSlam -= DT;
-  boss.cdVolley -= DT;
-  if (target && best < 3.2 && boss.cdSlam <= 0) {
-    startWindup('slam', enraged ? 0.8 : 1.2);
-    boss.cdSlam = enraged ? 3 : 4.5;
-  } else if (target && boss.cdVolley <= 0) {
-    startWindup('volley', enraged ? 1.0 : 1.4);
-    boss.cdVolley = enraged ? 3 : 5.5;
+  b.cdA -= DT;
+  b.cdB -= DT;
+  if (target && best < 3.2 && b.cdA <= 0) {
+    startWindup(b, d.melee, enraged ? 0.8 : 1.2);
+    b.cdA = enraged ? 3 : 4.5;
+  } else if (target && b.cdB <= 0) {
+    startWindup(b, 'volley', enraged ? 1.0 : 1.4);
+    b.cdB = enraged ? 3 : 5.5;
   }
 }
 
 // ---------- COMBAT ----------
 function hurtPlayer(t, amount, attackerId, opts = {}) {
   if (t.dead || inTown(t.x, t.y)) return;
+  const now = time();
+  if (now < t.stoneUntil) amount *= 0.5;
+  if (t.shieldHp > 0 && now < t.shieldUntil) {
+    const absorbed = Math.min(t.shieldHp, amount);
+    t.shieldHp -= absorbed;
+    amount -= absorbed;
+    if (amount <= 0) return;
+  }
   t.hp -= amount;
-  if (opts.slow) t.slowUntil = Math.max(t.slowUntil, time() + opts.slow);
-  if (opts.root) t.rootUntil = Math.max(t.rootUntil, time() + opts.root);
+  if (opts.slow) t.slowUntil = Math.max(t.slowUntil, now + opts.slow);
+  if (opts.root) t.rootUntil = Math.max(t.rootUntil, now + opts.root);
   if (t.hp <= 0) killPlayer(t, attackerId);
 }
 
@@ -355,6 +563,7 @@ function killPlayer(v, killerId) {
   v.respawnAt = time() + 3;
   v.slowUntil = 0;
   v.rootUntil = 0;
+  v.shieldHp = 0;
   const loot = Math.floor(v.gold * 0.5);
   v.gold -= loot;
   const k = players.get(killerId);
@@ -363,9 +572,11 @@ function killPlayer(v, killerId) {
     k.gold += 40 + loot;
     gainXp(k, 60);
     events.push(`${k.name} defeated ${v.name} the ${CLASSES[v.cls].name}`);
+    saveChar(k);
   } else {
     events.push(`${v.name} fell in battle`);
   }
+  saveChar(v);
 }
 
 function hitSlime(s, dmg, attackerId) {
@@ -378,6 +589,8 @@ function hitSlime(s, dmg, attackerId) {
     if (k) {
       k.gold += 15;
       gainXp(k, 15);
+      k.slimeKills++;
+      questAdvance(k, 'slime');
     }
   }
 }
@@ -392,7 +605,11 @@ function damageArea(ownerId, x, y, radius, base, opts = {}) {
   for (const s of slimes) {
     if (s.hp > 0 && dist(s.x, s.y, x, y) <= radius) hitSlime(s, dmg, ownerId);
   }
-  if (ownerId && boss.alive && dist(boss.x, boss.y, x, y) <= radius + 1.1) hitBoss(dmg, ownerId);
+  if (ownerId) {
+    for (const b of Object.values(bosses)) {
+      if (b.alive && dist(b.x, b.y, x, y) <= radius + 1.1) hitBoss(b, dmg, ownerId);
+    }
+  }
   fxList.push({ x: round(x), y: round(y), r: radius, color: opts.color || '#ffffff' });
 }
 
@@ -424,7 +641,7 @@ function cast(p, slot, ax, ay) {
   const s = SPELLS[spellId];
   if (p.cd[key] > 0) return;
   if (p.mp < s.cost) return notify(p, 'Not enough mana');
-  const harmful = s.kind === 'bolt' || s.kind === 'nova';
+  const harmful = ['bolt', 'nova', 'dash', 'trap', 'strike', 'chain', 'zone'].includes(s.kind);
   if (harmful && inTown(p.x, p.y)) return notify(p, 'No fighting inside the town hall');
 
   p.mp -= s.cost;
@@ -434,8 +651,8 @@ function cast(p, slot, ax, ay) {
   const len = Math.hypot(dx, dy) || 1;
   dx /= len;
   dy /= len;
-
-  castList.push({ id: p.id, sp: spellId, kind: s.kind, x: round(p.x), y: round(p.y), dx: round(dx), dy: round(dy), c: s.color || null });
+  const ox = p.x, oy = p.y;
+  let targets = null;
 
   if (s.kind === 'bolt') {
     projectiles.push({
@@ -449,6 +666,11 @@ function cast(p, slot, ax, ay) {
     damageArea(p.id, p.x, p.y, s.radius, s.dmg, { color: s.color });
   } else if (s.kind === 'heal') {
     p.hp = Math.min(p.mhp, p.hp + s.amount);
+  } else if (s.kind === 'shield') {
+    p.shieldHp = s.amount;
+    p.shieldUntil = time() + s.dur;
+  } else if (s.kind === 'buff') {
+    p.stoneUntil = time() + s.dur;
   } else if (s.kind === 'blink') {
     let nx = p.x, ny = p.y;
     for (let d = 0.25; d <= s.dist; d += 0.25) {
@@ -459,7 +681,59 @@ function cast(p, slot, ax, ay) {
     }
     p.x = nx;
     p.y = ny;
+  } else if (s.kind === 'dash') {
+    let nx = p.x, ny = p.y;
+    const hit = new Set();
+    for (let d = 0.25; d <= s.dist; d += 0.25) {
+      const tx = p.x + dx * d, ty = p.y + dy * d;
+      if (!canStand(tx, ty)) break;
+      nx = tx;
+      ny = ty;
+      for (const t of players.values()) {
+        if (t.id === p.id || hit.has(t.id) || t.dead) continue;
+        if (dist(t.x, t.y, tx, ty) < 0.8) {
+          hit.add(t.id);
+          hurtPlayer(t, Math.round(s.dmg * p.power), p.id, {});
+        }
+      }
+    }
+    p.x = nx;
+    p.y = ny;
+  } else if (s.kind === 'trap') {
+    const reach = Math.min(len, 6);
+    traps.push({
+      id: trapId++, owner: p.id,
+      x: p.x + dx * reach, y: p.y + dy * reach,
+      life: s.life, r: s.radius, dmg: s.dmg, root: s.root, c: s.color,
+    });
+  } else if (s.kind === 'strike') {
+    const reach = Math.min(len, 8);
+    pending.push({
+      id: strikeId++, owner: p.id,
+      x: p.x + dx * reach, y: p.y + dy * reach,
+      at: time() + s.delay, total: s.delay, r: s.radius, dmg: s.dmg, c: s.color,
+    });
+  } else if (s.kind === 'chain') {
+    const cands = [...players.values()]
+      .filter((t) => t.id !== p.id && !t.dead && !inTown(t.x, t.y) && dist(t.x, t.y, ax, ay) <= s.range)
+      .sort((a, b) => dist(a.x, a.y, ax, ay) - dist(b.x, b.y, ax, ay))
+      .slice(0, s.max);
+    targets = cands.map((t) => ({ x: round(t.x), y: round(t.y) }));
+    for (const t of cands) hurtPlayer(t, Math.round(s.dmg * p.power), p.id, {});
+  } else if (s.kind === 'zone') {
+    const reach = Math.min(len, 6);
+    zones.push({
+      id: zoneId++, owner: p.id,
+      x: p.x + dx * reach, y: p.y + dy * reach,
+      r: s.radius, until: time() + s.dur, dps: s.dps, pull: s.pull, color: s.color,
+    });
   }
+
+  castList.push({
+    id: p.id, sp: spellId, kind: s.kind,
+    x: round(ox), y: round(oy), ex: round(p.x), ey: round(p.y),
+    dx: round(dx), dy: round(dy), c: s.color || null, targets,
+  });
 }
 
 // ---------- CHAT ----------
@@ -490,19 +764,25 @@ function buy(p, itemId) {
   switch (item.id) {
     case 'potion_hp': p.hp = Math.min(p.mhp, p.hp + 50); break;
     case 'potion_mp': p.mp = Math.min(p.mmp, p.mp + 50); break;
-    case 'tonic':
-      p.bonusHp += 25; recalc(p); p.hp = Math.min(p.mhp, p.hp + 25);
-      break;
-    case 'focus':
-      p.bonusMp += 25; recalc(p); p.mp = Math.min(p.mmp, p.mp + 25);
-      break;
-    case 'ring':
-      p.power += 0.15; p.owned.add(item.id);
-      break;
-    default:
-      p.owned.add(item.id); equip(p, item.id);
+    case 'tonic': p.bonusHp += 25; recalc(p); p.hp = Math.min(p.mhp, p.hp + 25); break;
+    case 'focus': p.bonusMp += 25; recalc(p); p.mp = Math.min(p.mmp, p.mp + 25); break;
+    case 'ring': p.power += 0.15; p.owned.add(item.id); break;
+    default: p.owned.add(item.id); equip(p, item.id);
   }
   notify(p, `Purchased ${item.name}`);
+  saveChar(p);
+}
+
+function equipSpell(p, itemId, slot) {
+  if (p.dead || !p.owned.has(itemId) || !SPELLS[itemId]) return;
+  if (slot !== 1 && slot !== 2) return;
+  const sh = SHOP.elowen;
+  if (dist(p.x, p.y, sh.x + 0.5, sh.y + 0.5) > 3) return notify(p, 'Visit Sage Elowen to change spells');
+  const other = p.loadout.indexOf(itemId);
+  if (other > 0 && other !== slot) p.loadout[other] = p.loadout[slot];
+  p.loadout[slot] = itemId;
+  notify(p, `${SPELLS[itemId].name} equipped`);
+  saveChar(p);
 }
 
 // ---------- SIMULATION ----------
@@ -589,7 +869,7 @@ function updateProjectiles() {
         (t) => t.id !== pr.owner && !t.dead && dist(t.x, t.y, pr.x, pr.y) < 0.6
       );
       const hitSlime = slimes.some((s) => s.hp > 0 && dist(s.x, s.y, pr.x, pr.y) < 0.6);
-      const hitBossNow = pr.owner && boss.alive && dist(boss.x, boss.y, pr.x, pr.y) < 1.3;
+      const hitBossNow = pr.owner && Object.values(bosses).some((b) => b.alive && dist(b.x, b.y, pr.x, pr.y) < 1.3);
       if (hitPlayer || hitSlime || hitBossNow) {
         detonate(pr, true);
         done = true;
@@ -600,12 +880,64 @@ function updateProjectiles() {
   projectiles = alive;
 }
 
+function updateStrikes() {
+  const t = time();
+  pending = pending.filter((s) => {
+    if (t < s.at) return true;
+    damageArea(s.owner, s.x, s.y, s.r, s.dmg, { color: s.c });
+    return false;
+  });
+}
+
+function updateTraps() {
+  traps = traps.filter((tr) => {
+    tr.life -= DT;
+    if (tr.life <= 0) return false;
+    for (const p of players.values()) {
+      if (p.id === tr.owner || p.dead || inTown(p.x, p.y)) continue;
+      if (dist(p.x, p.y, tr.x, tr.y) < tr.r) {
+        hurtPlayer(p, tr.dmg, tr.owner, { root: tr.root });
+        fxList.push({ x: round(tr.x), y: round(tr.y), r: tr.r * 1.5, color: tr.c });
+        return false;
+      }
+    }
+    return true;
+  });
+}
+
+function updateZones() {
+  const t = time();
+  zones = zones.filter((z) => t < z.until);
+  for (const z of zones) {
+    for (const p of players.values()) {
+      if (p.dead || inTown(p.x, p.y) || p.id === z.owner) continue;
+      const d = dist(p.x, p.y, z.x, z.y);
+      if (d > z.r) continue;
+      if (d > 0.2) {
+        const nx = p.x + ((z.x - p.x) / d) * z.pull * DT;
+        const ny = p.y + ((z.y - p.y) / d) * z.pull * DT;
+        if (canStand(nx, p.y)) p.x = nx;
+        if (canStand(p.x, ny)) p.y = ny;
+      }
+      hurtPlayer(p, z.dps * DT, z.owner, {});
+    }
+  }
+}
+
+function checkVisits() {
+  for (const p of players.values()) {
+    if (p.quest && !p.dead) questAdvance(p, 'visit');
+  }
+}
+
 // ---------- NETWORK ----------
 function publicInfo(p) {
+  const t = time();
   return {
     id: p.id, name: p.name, cls: p.cls, lvl: p.lvl, kills: p.kills,
     x: round(p.x), y: round(p.y), hp: Math.ceil(p.hp), mhp: p.mhp, dead: p.dead,
-    slowed: time() < p.slowUntil, rooted: time() < p.rootUntil,
+    slowed: t < p.slowUntil, rooted: t < p.rootUntil, stone: t < p.stoneUntil,
+    shield: t < p.shieldUntil ? Math.ceil(p.shieldHp) : 0,
   };
 }
 
@@ -617,30 +949,32 @@ function selfInfo(p) {
     gold: p.gold, power: round(p.power),
     owned: [...p.owned], loadout: p.loadout, cd: p.cd,
     respawnIn: Math.max(0, round(p.respawnAt - time())),
+    quest: questInfo(p), questDone: p.questDone,
   };
 }
 
-function bossInfo() {
-  if (!boss.alive) return null;
+function bossInfo(b) {
   return {
-    name: 'Ember Warden', x: round(boss.x), y: round(boss.y),
-    hp: Math.ceil(boss.hp), mhp: boss.mhp,
-    windup: round(boss.windup), kind: boss.windupKind, total: round(boss.windupTotal),
-    enraged: boss.enraged,
+    key: b.key, name: b.def.name, color: b.def.color,
+    x: round(b.x), y: round(b.y), hp: Math.ceil(b.hp), mhp: b.mhp,
+    windup: round(b.windup), kind: b.windupKind, total: round(b.windupTotal), enraged: b.enraged,
   };
 }
 
 function broadcast() {
+  const t = time();
   const list = [...players.values()].map(publicInfo);
   const proj = projectiles.map((p) => ({ id: p.id, sp: p.sp, x: round(p.x), y: round(p.y), c: p.color, s: p.size }));
   const sl = slimes.filter((s) => s.hp > 0).map((s) => ({ id: s.id, x: round(s.x), y: round(s.y), hp: s.hp, mhp: s.mhp }));
-  const boss0 = bossInfo();
+  const pend = pending.map((s) => ({ id: s.id, x: round(s.x), y: round(s.y), left: round(Math.max(0, s.at - t)), total: s.total, r: s.r, c: s.c }));
+  const tr = traps.map((x) => ({ id: x.id, x: round(x.x), y: round(x.y), life: round(x.life), r: x.r, c: x.c }));
+  const zn = zones.map((z) => ({ id: z.id, x: round(z.x), y: round(z.y), r: z.r, left: round(z.until - t), c: z.color }));
+  const bl = Object.values(bosses).filter((b) => b.alive).map(bossInfo);
   for (const p of players.values()) {
-    if (p.ws.readyState !== 1) continue;
-    p.ws.send(JSON.stringify({
-      t: 's', me: selfInfo(p), players: list, proj, slimes: sl, boss: boss0,
-      fx: fxList, ev: events, ch: chatOut, casts: castList,
-    }));
+    send(p.ws, {
+      t: 's', me: selfInfo(p), players: list, proj, slimes: sl, bosses: bl,
+      pend, traps: tr, zones: zn, fx: fxList, ev: events, ch: chatOut, casts: castList,
+    });
   }
   fxList = [];
   events = [];
@@ -651,9 +985,38 @@ function broadcast() {
 function tick() {
   updatePlayers();
   updateSlimes();
-  updateBoss();
+  for (const b of Object.values(bosses)) updateBoss(b);
   updateProjectiles();
+  updateStrikes();
+  updateTraps();
+  updateZones();
+  checkVisits();
   broadcast();
+}
+
+// ---------- JOINING ----------
+function joinGame(ws, msg) {
+  if (!ws.userKey || ws.player) return;
+  if (players.size >= MAX_PLAYERS) return send(ws, { t: 'note', text: 'The realm is full, try again soon.' });
+  if (onlineKeys.has(ws.userKey)) return send(ws, { t: 'note', text: 'Already in the realm' });
+  const acc = accounts[ws.userKey];
+  if (!acc) return;
+  const cls = acc.char ? acc.char.cls : (CLASSES[msg.cls] ? msg.cls : 'pyromancer');
+  const id = String(nextId++);
+  const p = createPlayer(id, ws, acc.name, cls);
+  p.key = ws.userKey;
+  if (acc.char) restoreChar(p, acc.char);
+  recalc(p);
+  ws.player = p;
+  players.set(id, p);
+  onlineKeys.add(p.key);
+  if (!acc.char) saveChar(p);
+  send(ws, {
+    t: 'welcome', id, map: mapRows, mapW: MAP_W, mapH: MAP_H,
+    town: TOWN, shops: SHOP, spells: SPELLS, classes: CLASSES, lira: LIRA,
+    bosses: Object.fromEntries(BOSS_KEYS.map((k) => [k, { name: BOSSES[k].name, color: BOSSES[k].color, mhp: BOSSES[k].hp }])),
+  });
+  events.push(`${acc.name} the ${CLASSES[cls].name} entered the realm`);
 }
 
 // ---------- HTTP + WEBSOCKET ----------
@@ -681,59 +1044,58 @@ const server = http.createServer((req, res) => {
 const wss = new WebSocketServer({ server });
 
 wss.on('connection', (ws) => {
-  const id = String(nextId++);
-  let me = null;
   ws.on('error', () => {});
 
   ws.on('message', (raw) => {
     let msg;
     try { msg = JSON.parse(raw); } catch { return; }
 
-    if (!me) {
-      if (msg.t !== 'join') return;
-      if (players.size >= MAX_PLAYERS) {
-        return ws.send(JSON.stringify({ t: 'note', text: 'The realm is full, try again soon.' }));
-      }
-      const name = String(msg.name || '').replace(/[^a-zA-Z0-9 _-]/g, '').trim().slice(0, 12) || 'Wizard';
-      const cls = CLASSES[msg.cls] ? msg.cls : 'pyromancer';
-      me = createPlayer(id, ws, name, cls);
-      recalc(me);
-      players.set(id, me);
-      ws.send(JSON.stringify({
-        t: 'welcome', id, map: mapRows, mapW: MAP_W, mapH: MAP_H,
-        town: TOWN, shops: SHOP, spells: SPELLS, classes: CLASSES,
-      }));
-      events.push(`${name} the ${CLASSES[cls].name} entered the realm`);
-      return;
-    }
+    if (msg.t === 'auth') return handleAuth(ws, msg);
+    if (msg.t === 'join') return joinGame(ws, msg);
 
+    const p = ws.player;
+    if (!p) return;
     switch (msg.t) {
       case 'input':
-        me.input = { dx: clamp(Number(msg.dx) || 0, -1, 1), dy: clamp(Number(msg.dy) || 0, -1, 1) };
+        p.input = { dx: clamp(Number(msg.dx) || 0, -1, 1), dy: clamp(Number(msg.dy) || 0, -1, 1) };
         break;
       case 'cast':
-        cast(me, msg.slot, Number(msg.x) || 0, Number(msg.y) || 0);
+        cast(p, msg.slot, Number(msg.x) || 0, Number(msg.y) || 0);
         break;
       case 'buy':
-        buy(me, String(msg.item));
+        buy(p, String(msg.item));
+        break;
+      case 'equip':
+        equipSpell(p, String(msg.item), Number(msg.slot));
+        break;
+      case 'quest':
+        questCmd(p, String(msg.action));
         break;
       case 'chat':
-        chat(me, msg.text);
+        chat(p, msg.text);
         break;
     }
   });
 
   ws.on('close', () => {
-    if (me) {
-      players.delete(id);
-      events.push(`${me.name} left the realm`);
-    }
+    const p = ws.player;
+    if (!p) return;
+    saveChar(p);
+    players.delete(p.id);
+    onlineKeys.delete(p.key);
+    events.push(`${p.name} left the realm`);
   });
 });
 
+// ---------- START ----------
+loadAccounts();
 setInterval(tick, DT * 1000);
+setInterval(() => { for (const p of players.values()) saveChar(p); }, 15000);
+process.on('SIGTERM', () => { saveAllNow(); process.exit(0); });
+process.on('SIGINT', () => { saveAllNow(); process.exit(0); });
 
 server.listen(PORT, () => {
   console.log(`Wizard Realm running on port ${PORT}`);
-  spawnBoss();
+  console.log(`Accounts file: ${ACCOUNTS_FILE}`);
+  for (const b of Object.values(bosses)) spawnBoss(b);
 });
